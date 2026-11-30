@@ -110,7 +110,7 @@ type FindingRepository interface {
 var _ FindingRepository = (*Client)(nil)
 
 func (c *Client) ListFinding(ctx context.Context, req *finding.ListFindingRequest) (*[]model.Finding, error) {
-	query := "select finding.* from finding inner join finding f_alias using(finding_id)"
+	query := "select finding.finding_id from finding inner join finding f_alias using(finding_id)"
 	cond, params := generateProjectFindingQuery(
 		req.ProjectId, req.AlertId,
 		req.FromScore, req.ToScore, req.FindingId,
@@ -143,17 +143,21 @@ func (c *Client) ListFinding(ctx context.Context, req *finding.ListFindingReques
 }
 
 func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFindingForOrgRequest) (*[]FindingWithPend, error) {
-	query := `select finding.*, 
+	columns := `finding.*,
 		pf.pend_user_id as pend_user_id,
 		pf.note as pend_note,
 		pf.reason as pend_reason,
 		pf.expired_at as pend_expired_at,
-		u.name as pend_user_name
+		u.name as pend_user_name`
+	from := `
 	from finding 
 	inner join finding f_alias using(finding_id)
 	left join pend_finding pf on finding.finding_id = pf.finding_id and finding.project_id = pf.project_id
 	left join user u on pf.pend_user_id = u.user_id
 	inner join organization_project op on finding.project_id = op.project_id`
+
+	query := "select " + columns + from
+	assetFilter := req.AssetType != "" || req.AssetKey != "" || req.AssetProjectId != 0 || req.AssetName != ""
 
 	join, cond, params := generateListFindingConditions(
 		0,
@@ -170,7 +174,7 @@ func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFinding
 		cond += " and pf.finding_id is not NULL and (pf.expired_at is NULL or NOW() < pf.expired_at)"
 	}
 
-	if req.AssetType != "" || req.AssetKey != "" || req.AssetProjectId != 0 || req.AssetName != "" {
+	if assetFilter {
 		extra, args := assetConditions(&finding.ListFindingRequest{AssetType: req.AssetType, AssetKey: req.AssetKey, AssetProjectId: req.AssetProjectId, PackageKey: req.PackageKey, AssetName: req.AssetName})
 		cond += extra
 		params = append(params, args...)
@@ -179,7 +183,7 @@ func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFinding
 		join = strings.Replace(join, "inner join finding_tag ft using(finding_id)", "inner join finding_tag ft on finding.finding_id = ft.finding_id and finding.project_id = ft.project_id", 1)
 	}
 	query += join + cond
-	if req.AssetType != "" || req.AssetKey != "" || req.AssetProjectId != 0 || req.AssetName != "" {
+	if assetFilter {
 		// Select and sort a page of IDs before touching full Finding JSON.
 		from := query[strings.Index(query, "from finding"):]
 		page := "SELECT DISTINCT finding.finding_id, finding." + req.Sort + " AS asset_sort " + from
@@ -190,14 +194,17 @@ func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFinding
           LEFT JOIN pend_finding pf ON pf.finding_id = finding.finding_id AND pf.project_id = finding.project_id
           LEFT JOIN user u ON u.user_id = pf.pend_user_id`
 		query += fmt.Sprintf(" ORDER BY asset_page.asset_sort %s, asset_page.finding_id %s", req.Direction, req.Direction)
-		var data []FindingWithPend
-		if err := c.Slave.WithContext(ctx).Raw(query, params...).Scan(&data).Error; err != nil {
-			return nil, err
-		}
-		return &data, nil
+	} else {
+		page := "select finding.finding_id, f_alias." + req.Sort + " as page_sort" + from + join + cond
+		page += fmt.Sprintf(" order by f_alias.%s %s limit %d, %d", req.Sort, req.Direction, req.Offset, req.Limit)
+		query = "select " + columns + `
+		from (` + page + `) finding_page
+		inner join finding on finding.finding_id = finding_page.finding_id
+		left join pend_finding pf on finding.finding_id = pf.finding_id and finding.project_id = pf.project_id
+		left join user u on pf.pend_user_id = u.user_id`
+		query += fmt.Sprintf(" order by finding_page.page_sort %s", req.Direction)
 	}
-	query += fmt.Sprintf(" order by f_alias.%s %s", req.Sort, req.Direction)
-	query += fmt.Sprintf(" limit %d, %d", req.Offset, req.Limit)
+
 	var data []FindingWithPend
 	if err := c.Slave.WithContext(ctx).Raw(query, params...).Scan(&data).Error; err != nil {
 		return nil, err
