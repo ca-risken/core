@@ -13,7 +13,7 @@ const assetKeySQL = "CASE WHEN finding.asset_type = 'Unknown' THEN CAST(finding.
 
 // assetConditions is appended after the existing permission/search/status scope.
 func assetConditions(req *finding.ListFindingRequest) (string, []any) {
-	cond := " and finding.data_source = 'google:scc' and finding.asset_type IS NOT NULL"
+	cond := " and finding.data_source IN ('google:scc', 'google:asset', 'google:cloudsploit', 'aws:access-analyzer', 'aws:guard-duty', 'aws:cloudsploit', 'aws:admin-checker') and finding.asset_type IS NOT NULL"
 	var args []any
 	if req.AssetName != "" {
 		cond += " and INSTR(finding.asset_name, ?) > 0"

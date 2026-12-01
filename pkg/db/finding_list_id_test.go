@@ -36,7 +36,7 @@ func TestListFindingSelectIDs(t *testing.T) {
 			query += fmt.Sprintf(" order by f_alias.%s %s limit %d, 200", c.sort, c.direction, c.offset)
 			var expect *sqlmock.ExpectedQuery
 			if c.assetType != "" {
-				expect = mock.ExpectQuery("^" + regexp.QuoteMeta("select distinct finding.* from finding"))
+				expect = mock.ExpectQuery("^" + regexp.QuoteMeta("SELECT finding.* FROM finding INNER JOIN (SELECT DISTINCT finding.finding_id, finding."))
 			} else {
 				expect = mock.ExpectQuery(regexp.QuoteMeta(query)).WithArgs(float32(0.8), float32(1), uint32(1001))
 			}
