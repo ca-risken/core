@@ -87,33 +87,26 @@ func TestAWSAssetsMySQL(t *testing.T) {
 			}
 		})
 	}
-	t.Run("categories and exact inner counts", func(t *testing.T) {
+	t.Run("asset details and exact inner counts", func(t *testing.T) {
 		req := &finding.ListFindingRequest{ProjectId: 1, AssetType: "IAMUser", AssetKey: key, AssetProjectId: 1, ToScore: 1, Limit: 20, Sort: "finding_id", Direction: "asc"}
-		groups, err := c.ListFindingPackages(context.Background(), req, 0)
+		rows, err := c.ListFinding(context.Background(), req)
 		require.NoError(t, err)
-		require.Len(t, groups, 3)
-		for _, g := range groups {
-			require.Contains(t, []string{"review"}, g.WorkType)
-			req.PackageKey = g.PackageKey
-			rows, err := c.ListFinding(context.Background(), req)
-			require.NoError(t, err)
-			require.Equal(t, g.FindingCount, uint64(len(*rows)))
-			_, n, count, err := c.ListFindingAssets(context.Background(), req, 0)
-			require.NoError(t, err)
-			require.Equal(t, int64(g.FindingCount), n)
-			require.Equal(t, g.FindingCount, count)
-		}
+		require.Len(t, *rows, 3)
+		_, n, count, err := c.ListFindingAssets(context.Background(), req, 0)
+		require.NoError(t, err)
+		require.Equal(t, int64(len(*rows)), n)
+		require.Equal(t, uint64(len(*rows)), count)
 	})
 	t.Run("organization tagged details", func(t *testing.T) {
 		rows, err := c.ListFindingForOrg(context.Background(), &finding.ListFindingForOrgRequest{OrganizationId: 7, Tag: []string{"a", "b"}, AssetType: "IAMUser", AssetKey: key, AssetProjectId: 1, ToScore: 1, Limit: 20, Sort: "finding_id", Direction: "asc"})
 		require.NoError(t, err)
 		require.Len(t, *rows, 1)
 	})
-	t.Run("unknown target retains category", func(t *testing.T) {
-		req := &finding.ListFindingRequest{ProjectId: 1, AssetType: "Unknown", AssetKey: "7", AssetProjectId: 1, ToScore: 1}
-		groups, err := c.ListFindingPackages(context.Background(), req, 0)
+	t.Run("unknown target retains finding", func(t *testing.T) {
+		req := &finding.ListFindingRequest{ProjectId: 1, AssetType: "Unknown", AssetKey: "7", AssetProjectId: 1, ToScore: 1, Limit: 20, Sort: "finding_id", Direction: "asc"}
+		rows, err := c.ListFinding(context.Background(), req)
 		require.NoError(t, err)
-		require.Len(t, groups, 1)
-		require.Equal(t, "review", groups[0].WorkType)
+		require.Len(t, *rows, 1)
+		require.Equal(t, uint64(7), (*rows)[0].FindingID)
 	})
 }

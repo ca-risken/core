@@ -80,14 +80,13 @@ type FindingSetting struct {
 
 // Recommend entity model
 type Recommend struct {
-	RemediationType string
-	RecommendID     uint32 `gorm:"primary_key"`
-	DataSource      string
-	Type            string
-	Risk            string
-	Recommendation  string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	RecommendID    uint32 `gorm:"primary_key"`
+	DataSource     string
+	Type           string
+	Risk           string
+	Recommendation string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // RecommendFinding entity model

@@ -1189,12 +1189,12 @@ func generateBulkUpsertRecommendSQL(data []*model.Recommend) (string, []interfac
 	var params []interface{}
 	sql := `
 INSERT INTO recommend
-  (recommend_id, data_source, type, risk, recommendation, remediation_type)
+  (recommend_id, data_source, type, risk, recommendation)
 VALUES`
 	for _, d := range data {
 		sql += `
-  (?, ?, ?, ?, ?, ?),`
-		params = append(params, d.RecommendID, d.DataSource, d.Type, d.Risk, d.Recommendation, d.RemediationType)
+  (?, ?, ?, ?, ?),`
+		params = append(params, d.RecommendID, d.DataSource, d.Type, d.Risk, d.Recommendation)
 	}
 	sql = strings.TrimRight(sql, ",")
 	sql += `
@@ -1203,7 +1203,6 @@ ON DUPLICATE KEY UPDATE
   type=VALUES(type),
   risk=VALUES(risk),
   recommendation=VALUES(recommendation),
-  remediation_type=VALUES(remediation_type),
   updated_at=NOW()`
 	return sql, params
 }
@@ -1237,7 +1236,6 @@ VALUES`
 	sql = strings.TrimRight(sql, ",")
 	sql += `
 ON DUPLICATE KEY UPDATE
-  recommend_id=VALUES(recommend_id),
   updated_at=NOW()`
 	return sql, params
 }
