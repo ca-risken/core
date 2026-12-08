@@ -346,14 +346,20 @@ func TestPutReport(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()
+			execSQL, querySQL := insertPutReport, selectGetReportByName
+			if c.input.report.ReportID != 0 {
+				execSQL = "UPDATE report SET name = ?, type = ?, status = ?, content = ? WHERE project_id = ? AND report_id = ?"
+				querySQL = selectGetReport
+			}
+
 			if c.mockExecErr != nil {
-				mock.ExpectExec(regexp.QuoteMeta(insertPutReport)).WillReturnError(c.mockExecErr)
+				mock.ExpectExec(regexp.QuoteMeta(execSQL)).WillReturnError(c.mockExecErr)
 			} else {
-				mock.ExpectExec(regexp.QuoteMeta(insertPutReport)).WillReturnResult(sqlmock.NewResult(1, 1))
+				mock.ExpectExec(regexp.QuoteMeta(execSQL)).WillReturnResult(sqlmock.NewResult(1, 1))
 				if c.mockQueryErr != nil {
-					mock.ExpectQuery(regexp.QuoteMeta(selectGetReportByName)).WillReturnError(c.mockQueryErr)
+					mock.ExpectQuery(regexp.QuoteMeta(querySQL)).WillReturnError(c.mockQueryErr)
 				} else {
-					mock.ExpectQuery(regexp.QuoteMeta(selectGetReportByName)).WillReturnRows(c.mockQueryResult)
+					mock.ExpectQuery(regexp.QuoteMeta(querySQL)).WillReturnRows(c.mockQueryResult)
 				}
 			}
 			got, err := client.PutReport(ctx, c.input.report)
