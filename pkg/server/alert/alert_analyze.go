@@ -27,15 +27,18 @@ import (
 var publicAnalysisSlots = make(chan struct{}, 8)
 
 func (a *AlertService) AnalyzeAlert(ctx context.Context, req *alert.AnalyzeAlertRequest) (*empty.Empty, error) {
-	if err := req.Validate(); err != nil {
-		return nil, err
-	}
-
 	select {
 	case publicAnalysisSlots <- struct{}{}:
 		defer func() { <-publicAnalysisSlots }()
 	default:
 		return nil, status.Error(codes.ResourceExhausted, "alert analysis is busy")
+	}
+	return a.analyzeAlert(ctx, req)
+}
+
+func (a *AlertService) analyzeAlert(ctx context.Context, req *alert.AnalyzeAlertRequest) (*empty.Empty, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -702,7 +705,7 @@ func (a *AlertService) AnalyzeAlertAll(ctx context.Context, _ *empty.Empty) (*em
 				a.logger.Notifyf(ctx, logging.ErrorLevel, "Failed to call API (project.IsActive), err=%+v", err)
 			}
 			if active != nil && active.Active {
-				if _, err := a.AnalyzeAlert(ctx, &alert.AnalyzeAlertRequest{ProjectId: p.ProjectId}); err != nil {
+				if _, err := a.analyzeAlert(ctx, &alert.AnalyzeAlertRequest{ProjectId: p.ProjectId}); err != nil {
 					// TODO AnalyzeAlertの呼び出しを非同期化したら、通常のログ出力に変更してAnalyzeAlertAllがerrorを返すよう修正
 					a.logger.Notifyf(ctx, logging.ErrorLevel, "Failed to AnalyzeAlert, project_id=%d, err=%+v", p.ProjectId, err)
 				}
