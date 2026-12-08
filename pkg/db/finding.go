@@ -144,10 +144,9 @@ func (c *Client) ListFinding(ctx context.Context, req *finding.ListFindingReques
 }
 
 func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFindingForOrgRequest) (*[]FindingWithPend, error) {
-	request := *req
-	req = &request
-	if req.Limit <= 0 || req.Limit > 200 {
-		req.Limit = 200
+	limit := req.Limit
+	if limit <= 0 || limit > 200 {
+		limit = 200
 	}
 	if req.Offset < 0 {
 		return nil, fmt.Errorf("offset must be nonnegative")
@@ -196,7 +195,7 @@ func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFinding
 		// Select and sort a page of IDs before touching full Finding JSON.
 		from := query[strings.Index(query, "from finding"):]
 		page := "SELECT DISTINCT finding.finding_id, finding." + req.Sort + " AS asset_sort " + from
-		page += fmt.Sprintf(" ORDER BY asset_sort %s, finding.finding_id %s LIMIT %d, %d", req.Direction, req.Direction, req.Offset, req.Limit)
+		page += fmt.Sprintf(" ORDER BY asset_sort %s, finding.finding_id %s LIMIT %d, %d", req.Direction, req.Direction, req.Offset, limit)
 		query = `SELECT finding.*, pf.pend_user_id, pf.note AS pend_note, pf.reason AS pend_reason,
           pf.expired_at AS pend_expired_at, u.name AS pend_user_name
           FROM finding INNER JOIN (` + page + `) asset_page ON finding.finding_id = asset_page.finding_id
@@ -205,7 +204,7 @@ func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFinding
 		query += fmt.Sprintf(" ORDER BY asset_page.asset_sort %s, asset_page.finding_id %s", req.Direction, req.Direction)
 	} else {
 		page := "select finding.finding_id, f_alias." + req.Sort + " as page_sort" + from + join + cond
-		page += fmt.Sprintf(" order by f_alias.%s %s limit %d, %d", req.Sort, req.Direction, req.Offset, req.Limit)
+		page += fmt.Sprintf(" order by f_alias.%s %s limit %d, %d", req.Sort, req.Direction, req.Offset, limit)
 		query = "select " + columns + `
 		from (` + page + `) finding_page
 		inner join finding on finding.finding_id = finding_page.finding_id

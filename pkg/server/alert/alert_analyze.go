@@ -637,15 +637,6 @@ func (a *AlertService) makeFindingIDs(ctx context.Context, findingIDs []uint64) 
 	return string(bytes), nil
 }
 
-func isContainsFindings(targetID uint64, findingIDs []uint64) bool {
-	for _, findingID := range findingIDs {
-		if findingID == targetID {
-			return true
-		}
-	}
-	return false
-}
-
 func getHistoryType(alertID uint32) string {
 	if zero.IsZeroVal(alertID) {
 		return "created"
