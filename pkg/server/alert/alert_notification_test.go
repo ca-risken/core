@@ -23,6 +23,9 @@ import (
 	"github.com/ca-risken/core/proto/project"
 	projectmock "github.com/ca-risken/core/proto/project/mocks"
 	"github.com/jarcoal/httpmock"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func TestNotificationAlert(t *testing.T) {
@@ -763,6 +766,51 @@ func TestRequestProjectRoleNotification(t *testing.T) {
 			if err != nil && !c.wantErr {
 				t.Fatalf("Unexpected error: %+v", err)
 			}
+		})
+	}
+}
+
+func TestRequestProjectRoleNotificationNotFound(t *testing.T) {
+	httpmock.Activate()
+	t.Cleanup(httpmock.DeactivateAndReset)
+
+	req := &alert.RequestProjectRoleNotificationRequest{ProjectId: 1001, UserId: 1001}
+	notifications := []model.Notification{
+		{ProjectID: req.ProjectId, Type: "slack", NotifySetting: `{"webhook_url":"https://example.com"}`},
+	}
+	projectResponse := &project.ListProjectResponse{
+		Project: []*project.Project{{ProjectId: req.ProjectId, Name: "projectName"}},
+	}
+	cases := []struct {
+		name     string
+		projects *project.ListProjectResponse
+		user     *iam.GetUserResponse
+		want     string
+	}{
+		{name: "nil project response", want: "project not found"},
+		{name: "empty project list", projects: &project.ListProjectResponse{}, want: "project not found"},
+		{name: "nil project entry", projects: &project.ListProjectResponse{Project: []*project.Project{nil}}, want: "project not found"},
+		{name: "nil user response", projects: projectResponse, want: "user not found"},
+		{name: "empty user response", projects: projectResponse, user: &iam.GetUserResponse{}, want: "user not found"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repository := mocks.NewAlertRepository(t)
+			repository.On("ListNotification", mock.Anything, req.ProjectId, "slack", int64(0), mock.Anything).Return(&notifications, nil).Once()
+			projectClient := projectmock.NewProjectServiceClient(t)
+			projectClient.On("ListProject", mock.Anything, &project.ListProjectRequest{ProjectId: req.ProjectId}).Return(c.projects, nil).Once()
+			iamClient := iammock.NewIAMServiceClient(t)
+			if c.projects == projectResponse {
+				iamClient.On("GetUser", mock.Anything, &iam.GetUserRequest{UserId: req.UserId}).Return(c.user, nil).Once()
+			}
+			svc := AlertService{projectClient: projectClient, iamClient: iamClient, repository: repository, logger: logging.NewLogger()}
+
+			resp, err := svc.RequestProjectRoleNotification(context.Background(), req)
+
+			require.Nil(t, resp)
+			require.Equal(t, codes.NotFound, status.Code(err))
+			require.Equal(t, c.want, status.Convert(err).Message())
+			require.Zero(t, httpmock.GetTotalCallCount())
 		})
 	}
 }

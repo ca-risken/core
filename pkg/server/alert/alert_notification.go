@@ -14,6 +14,8 @@ import (
 	"github.com/ca-risken/core/proto/project"
 	"github.com/golang/protobuf/ptypes/empty"
 	"github.com/vikyd/zero"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"gorm.io/gorm"
 )
 
@@ -242,13 +244,21 @@ func (a *AlertService) RequestProjectRoleNotification(ctx context.Context, req *
 	if err != nil {
 		return nil, err
 	}
-	user, err := a.iamClient.GetUser(ctx, &iam.GetUserRequest{UserId: req.UserId})
+	projectList := projects.GetProject()
+	if len(projectList) == 0 || projectList[0] == nil {
+		return nil, status.Error(codes.NotFound, "project not found")
+	}
+	userResponse, err := a.iamClient.GetUser(ctx, &iam.GetUserRequest{UserId: req.UserId})
 	if err != nil {
 		return nil, err
 	}
+	user := userResponse.GetUser()
+	if user == nil {
+		return nil, status.Error(codes.NotFound, "user not found")
+	}
 	switch notification.Type {
 	case "slack":
-		err = a.sendSlackRequestProjectRoleNotification(ctx, a.baseURL, notification.NotifySetting, a.defaultLocale, user.User.Name, projects.Project[0].Name, req.ProjectId)
+		err = a.sendSlackRequestProjectRoleNotification(ctx, a.baseURL, notification.NotifySetting, a.defaultLocale, user.Name, projectList[0].Name, req.ProjectId)
 		if err != nil {
 			a.logger.Errorf(ctx, "Error occured when sending request authz slack notification. err: %v", err)
 			return nil, err
