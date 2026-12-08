@@ -20,6 +20,7 @@ const (
 )
 
 type FindingWithPend struct {
+	Tags []model.FindingTag `gorm:"-"`
 	model.Finding
 	PendUserID    *uint32    `gorm:"column:pend_user_id"`
 	PendNote      *string    `gorm:"column:pend_note"`
@@ -143,6 +144,14 @@ func (c *Client) ListFinding(ctx context.Context, req *finding.ListFindingReques
 }
 
 func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFindingForOrgRequest) (*[]FindingWithPend, error) {
+	request := *req
+	req = &request
+	if req.Limit <= 0 || req.Limit > 200 {
+		req.Limit = 200
+	}
+	if req.Offset < 0 {
+		return nil, fmt.Errorf("offset must be nonnegative")
+	}
 	columns := `finding.*,
 		pf.pend_user_id as pend_user_id,
 		pf.note as pend_note,
@@ -209,20 +218,40 @@ func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFinding
 	if err := c.Slave.WithContext(ctx).Raw(query, params...).Scan(&data).Error; err != nil {
 		return nil, err
 	}
+	if len(data) > 0 {
+		ids := make([]uint64, 0, len(data))
+		for _, row := range data {
+			ids = append(ids, row.FindingID)
+		}
+		var tags []model.FindingTag
+		if err := c.Slave.WithContext(ctx).Raw("SELECT ft.* FROM finding_tag ft INNER JOIN organization_project op ON ft.project_id = op.project_id WHERE op.organization_id = ? AND ft.finding_id IN ?", req.OrganizationId, ids).Scan(&tags).Error; err != nil {
+			return nil, err
+		}
+		byID := make(map[uint64][]model.FindingTag)
+		for _, tag := range tags {
+			byID[tag.FindingID] = append(byID[tag.FindingID], tag)
+		}
+		for i := range data {
+			data[i].Tags = byID[data[i].FindingID]
+		}
+	}
 	return &data, nil
 }
 
 func (c *Client) BatchListFinding(ctx context.Context, req *finding.BatchListFindingRequest) (*[]model.Finding, error) {
-	query := "select finding.* from finding"
+	query := "select finding.finding_id from finding"
 	cond, params := generateProjectFindingQuery(
 		req.ProjectId, req.AlertId,
 		req.FromScore, req.ToScore, req.FindingId,
 		req.DataSource, req.ResourceName, req.Tag,
 		req.Status)
-	query += cond
+	query += cond + " LIMIT 100001"
 	var data []model.Finding
 	if err := c.Slave.WithContext(ctx).Raw(query, params...).Scan(&data).Error; err != nil {
 		return nil, err
+	}
+	if len(data) > 100000 {
+		return nil, fmt.Errorf("finding evaluation limit exceeded")
 	}
 	return &data, nil
 }

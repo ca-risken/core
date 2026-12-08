@@ -3,6 +3,7 @@ package alert
 import (
 	"context"
 	"errors"
+	"github.com/stretchr/testify/mock"
 	"reflect"
 	"testing"
 	"time"
@@ -103,7 +104,7 @@ func TestAnalyzeAlert(t *testing.T) {
 				mockDB.On("ListDisabledAlertCondition", test.RepeatMockAnything(3)...).Return(c.mockListDisabledAlertCondition, c.mockListDisabledAlertConditionErr).Once()
 
 			}
-			mockProject.On("ListProject", ctx, &project.ListProjectRequest{ProjectId: c.input.ProjectId}).
+			mockProject.On("ListProject", mock.Anything, &project.ListProjectRequest{ProjectId: c.input.ProjectId}).
 				Return(c.mockListProject, c.mockListProjectErr).Once()
 			got, err := svc.AnalyzeAlert(ctx, c.input)
 			if err != nil && !c.wantErr {

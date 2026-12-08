@@ -39,6 +39,9 @@ func TestListFindingForOrgPage(t *testing.T) {
 			} else {
 				expected.WillReturnRows(sqlmock.NewRows([]string{"finding_id", "project_id", "description", "data", "pend_user_id", "pend_note", "pend_user_name"}).AddRow(12, 1001, "Finding detail", `{"key":"value"}`, 7, "note", "Example"))
 			}
+			if !c.fail {
+				mock.ExpectQuery("SELECT ft.* FROM finding_tag ft").WithArgs(uint32(1019), uint64(12)).WillReturnRows(sqlmock.NewRows([]string{"finding_id", "project_id", "tag"}))
+			}
 			got, err := client.ListFindingForOrg(context.Background(), req)
 			if (err != nil) != c.fail {
 				t.Fatalf("unexpected error: %v", err)

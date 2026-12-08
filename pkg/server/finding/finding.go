@@ -117,12 +117,9 @@ func (f *FindingService) ListFindingForOrg(ctx context.Context, req *finding.Lis
 			pendUserName = *data.PendUserName
 		}
 
-		tags, err := f.repository.ListFindingTagByFindingID(ctx, data.ProjectID, data.FindingID)
 		var findingTags []*finding.FindingTag
-		if err == nil && tags != nil {
-			for _, tag := range *tags {
-				findingTags = append(findingTags, convertFindingTag(&tag))
-			}
+		for _, tag := range data.Tags {
+			findingTags = append(findingTags, convertFindingTag(&tag))
 		}
 
 		findingDetails = append(findingDetails, &finding.FindingDetail{

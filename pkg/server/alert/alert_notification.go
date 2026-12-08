@@ -354,7 +354,7 @@ func (a *AlertService) getFindingDetailsForNotification(ctx context.Context, pro
 		}
 		// finding
 		resp, err := a.findingClient.GetFinding(ctx, &finding.GetFindingRequest{FindingId: id, ProjectId: projectID})
-		if err != nil {
+		if err != nil || resp == nil || resp.Finding == nil {
 			a.logger.Warnf(ctx, "Failed to get finding for alert notification, project_id=%d, finding_id=%d, err=%+v", projectID, id, err)
 			continue
 		}
