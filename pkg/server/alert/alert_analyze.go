@@ -19,13 +19,29 @@ import (
 	"github.com/golang/protobuf/ptypes/empty"
 	"github.com/vikyd/zero"
 	"golang.org/x/sync/semaphore"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"gorm.io/gorm"
 )
 
+var publicAnalysisSlots = make(chan struct{}, 8)
+
 func (a *AlertService) AnalyzeAlert(ctx context.Context, req *alert.AnalyzeAlertRequest) (*empty.Empty, error) {
+	select {
+	case publicAnalysisSlots <- struct{}{}:
+		defer func() { <-publicAnalysisSlots }()
+	default:
+		return nil, status.Error(codes.ResourceExhausted, "alert analysis is busy")
+	}
+	return a.analyzeAlert(ctx, req)
+}
+
+func (a *AlertService) analyzeAlert(ctx context.Context, req *alert.AnalyzeAlertRequest) (*empty.Empty, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
 
 	projects, err := a.projectClient.ListProject(ctx, &projectproto.ListProjectRequest{ProjectId: req.ProjectId})
 	if err != nil {
@@ -99,13 +115,24 @@ func (a *AlertService) analyzeAlertByCondition(ctx context.Context, alertConditi
 		a.logger.Errorf(ctx, "Failed list AlertRule by AlertConditionID. alertConditionID: %v, err: %v", alertCondition.AlertConditionID, err)
 		return err
 	}
+	if len(*alertRules) > 100 {
+		return status.Error(codes.ResourceExhausted, "too many alert rules")
+	}
 	var matchFindingIDs []uint64
 	isFirst := true
+	evaluated := 0
 	a.logger.Info(ctx, "start matching per rule")
 	for _, alertRule := range *alertRules {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		isMatchRule, matchFindingIDsByAlert, err := a.analyzeAlertByRule(ctx, &alertRule)
 		if err != nil {
 			return err
+		}
+		evaluated += len(*matchFindingIDsByAlert)
+		if evaluated > 100000 {
+			return status.Error(codes.ResourceExhausted, "alert evaluation limit exceeded")
 		}
 		if !isMatchRule {
 			if alertCondition.AndOr == "and" {
@@ -120,12 +147,7 @@ func (a *AlertService) analyzeAlertByCondition(ctx context.Context, alertConditi
 			isFirst = false
 			continue
 		}
-		var andMatchFindingIDs []uint64
-		for _, id := range *matchFindingIDsByAlert {
-			if isContainsFindings(id, matchFindingIDs) {
-				andMatchFindingIDs = append(andMatchFindingIDs, id)
-			}
-		}
+		andMatchFindingIDs := intersectFindingIDs(matchFindingIDs, *matchFindingIDsByAlert)
 		if len(andMatchFindingIDs) == 0 {
 			matchFindingIDs = []uint64{} // clear
 			break
@@ -618,15 +640,6 @@ func (a *AlertService) makeFindingIDs(ctx context.Context, findingIDs []uint64) 
 	return string(bytes), nil
 }
 
-func isContainsFindings(targetID uint64, findingIDs []uint64) bool {
-	for _, findingID := range findingIDs {
-		if findingID == targetID {
-			return true
-		}
-	}
-	return false
-}
-
 func getHistoryType(alertID uint32) string {
 	if zero.IsZeroVal(alertID) {
 		return "created"
@@ -692,7 +705,7 @@ func (a *AlertService) AnalyzeAlertAll(ctx context.Context, _ *empty.Empty) (*em
 				a.logger.Notifyf(ctx, logging.ErrorLevel, "Failed to call API (project.IsActive), err=%+v", err)
 			}
 			if active != nil && active.Active {
-				if _, err := a.AnalyzeAlert(ctx, &alert.AnalyzeAlertRequest{ProjectId: p.ProjectId}); err != nil {
+				if _, err := a.analyzeAlert(ctx, &alert.AnalyzeAlertRequest{ProjectId: p.ProjectId}); err != nil {
 					// TODO AnalyzeAlertの呼び出しを非同期化したら、通常のログ出力に変更してAnalyzeAlertAllがerrorを返すよう修正
 					a.logger.Notifyf(ctx, logging.ErrorLevel, "Failed to AnalyzeAlert, project_id=%d, err=%+v", p.ProjectId, err)
 				}
@@ -704,4 +717,18 @@ func (a *AlertService) AnalyzeAlertAll(ctx context.Context, _ *empty.Empty) (*em
 	wg.Wait()
 	a.logger.Info(ctx, "end AnalyzeAlertAll")
 	return &empty.Empty{}, nil
+}
+
+func intersectFindingIDs(current, next []uint64) []uint64 {
+	set := make(map[uint64]struct{}, len(current))
+	for _, id := range current {
+		set[id] = struct{}{}
+	}
+	var result []uint64
+	for _, id := range next {
+		if _, ok := set[id]; ok {
+			result = append(result, id)
+		}
+	}
+	return result
 }

@@ -52,7 +52,7 @@ func TestOrgAssetPaginationLimit(t *testing.T) {
 		{"detail over limit", false, "W86Y9z8-0Mg38nKe2VCbOOpmoVbbf2UzVstv43s2boU", 201, 0, true},
 		{"detail negative limit", false, "W86Y9z8-0Mg38nKe2VCbOOpmoVbbf2UzVstv43s2boU", -1, 0, true},
 		{"detail negative offset", false, "W86Y9z8-0Mg38nKe2VCbOOpmoVbbf2UzVstv43s2boU", 20, -1, true},
-		{"ordinary list unchanged", false, "", 201, 0, false},
+		{"ordinary list over limit", false, "", 201, 0, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

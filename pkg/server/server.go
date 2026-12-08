@@ -144,6 +144,7 @@ func (s *Server) Run(ctx context.Context) error {
 	server := grpc.NewServer(
 		grpc.UnaryInterceptor(
 			grpcmiddleware.ChainUnaryServer(
+				recoverUnaryPanic,
 				grpctrace.UnaryServerInterceptor(),
 				mimosarpc.LoggingUnaryServerInterceptor(s.logger))))
 	iam.RegisterIAMServiceServer(server, isvc)
