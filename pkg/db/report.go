@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"gorm.io/gorm"
 	"strings"
 
 	"github.com/ca-risken/core/pkg/model"
@@ -129,7 +130,7 @@ const selectGetReport = `select * from report where project_id = ? and report_id
 
 func (c *Client) GetReport(ctx context.Context, projectID uint32, reportID uint32) (*model.Report, error) {
 	var data model.Report
-	if err := c.Slave.WithContext(ctx).Raw(selectGetReport, projectID, reportID).Scan(&data).Error; err != nil {
+	if err := c.Slave.WithContext(ctx).Raw(selectGetReport, projectID, reportID).First(&data).Error; err != nil {
 		return nil, err
 	}
 	return &data, nil
@@ -148,6 +149,21 @@ ON DUPLICATE KEY UPDATE
 `
 
 func (c *Client) PutReport(ctx context.Context, report *model.Report) (*model.Report, error) {
+	if report.ReportID != 0 {
+		result := c.Master.WithContext(ctx).Exec("UPDATE report SET name = ?, type = ?, status = ?, content = ? WHERE project_id = ? AND report_id = ?", report.Name, report.Type, report.Status, report.Content, report.ProjectID, report.ReportID)
+		if result.Error != nil {
+			return nil, result.Error
+		}
+		var saved model.Report
+		if err := c.Master.WithContext(ctx).Raw(selectGetReport, report.ProjectID, report.ReportID).First(&saved).Error; err != nil {
+			return nil, err
+		}
+		if saved.ProjectID != report.ProjectID {
+			return nil, gorm.ErrRecordNotFound
+		}
+		return &saved, nil
+	}
+
 	if err := c.Master.WithContext(ctx).Exec(insertPutReport,
 		report.ReportID,
 		report.ProjectID,

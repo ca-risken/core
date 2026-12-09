@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strconv"
 
 	validation "github.com/go-ozzo/ozzo-validation/v4"
@@ -41,7 +42,9 @@ func validateAssetRequest(view bool, typ, key, sort string) error {
 		switch typ {
 		case "Workload", "Image", "VM", "Resource", "Unknown", "EC2Instance", "IAMUser", "IAMRole", "S3Bucket", "EC2SecurityGroup", "LambdaFunction", "RDSInstance", "EKSCluster", "KMSKey", "SNSTopic", "SQSQueue", "SecretsManagerSecret":
 		default:
-			return errors.New("invalid asset_type")
+			if ok, _ := regexp.MatchString(`^[A-Za-z][A-Za-z0-9 ._-]{0,31}$`, typ); !ok {
+				return errors.New("invalid asset_type")
+			}
 		}
 	}
 	if view {
@@ -114,14 +117,6 @@ func (l *ListFindingForOrgRequest) Validate() error {
 	if err := validateAssetRequest(l.AssetView, l.AssetType, l.AssetKey, l.Sort); err != nil {
 		return err
 	}
-	if l.AssetView || l.AssetKey != "" || l.AssetProjectId != 0 || l.AssetName != "" {
-		if err := validation.Validate(l.Limit, validation.Min(0), validation.Max(200)); err != nil {
-			return err
-		}
-		if err := validation.Validate(l.Offset, validation.Min(0)); err != nil {
-			return err
-		}
-	}
 	return validation.ValidateStruct(l,
 		validation.Field(&l.OrganizationId, validation.Required),
 		validation.Field(&l.DataSource, validation.Each(validation.Length(0, 64))),
@@ -137,6 +132,8 @@ func (l *ListFindingForOrgRequest) Validate() error {
 			return validation.Validate(value, validation.In("finding_id", "description", "data_source", "resource_name", "score", "updated_at"))
 		})),
 		validation.Field(&l.Direction, validation.In("asc", "desc")),
+		validation.Field(&l.Offset, validation.Min(0)),
+		validation.Field(&l.Limit, validation.Min(0), validation.Max(200)),
 	)
 }
 
