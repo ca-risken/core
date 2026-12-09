@@ -568,16 +568,17 @@ func TestPutNotification(t *testing.T) {
 		mockUpResp  *model.Notification
 		mockUpErr   error
 	}{
+		{name: "cannot relabel legacy unknown notification", input: &alert.PutNotificationRequest{ProjectId: 1001, Notification: &alert.NotificationForUpsert{ProjectId: 1001, NotificationId: 1001, Name: "name", Type: "slack", NotifySetting: `{}`}}, mockGetResp: &model.Notification{ProjectID: 1001, NotificationID: 1001, Type: "email", NotifySetting: `{"webhook_url":"secret"}`}, wantErr: true},
 		{
 			name:       "OK Insert",
 			input:      &alert.PutNotificationRequest{Notification: &alert.NotificationForUpsert{ProjectId: 1001, Name: "name", Type: "slack", NotifySetting: `{"webhook_url": "https://example.com"}`}},
-			want:       &alert.PutNotificationResponse{Notification: &alert.Notification{ProjectId: 1001, Name: "name", Type: "slack", NotifySetting: `{"webhook_url":"https://e**********","channel_id":"","data":{},"locale":""}`, CreatedAt: now.Unix(), UpdatedAt: now.Unix()}},
+			want:       &alert.PutNotificationResponse{Notification: &alert.Notification{ProjectId: 1001, Name: "name", Type: "slack", NotifySetting: `{"webhook_url":"********","channel_id":"","data":{},"locale":""}`, CreatedAt: now.Unix(), UpdatedAt: now.Unix()}},
 			mockUpResp: &model.Notification{ProjectID: 1001, Name: "name", Type: "slack", NotifySetting: `{"webhook_url": "https://example.com"}`, CreatedAt: now, UpdatedAt: now},
 		},
 		{
 			name:        "OK Update",
 			input:       &alert.PutNotificationRequest{Notification: &alert.NotificationForUpsert{NotificationId: 1001, ProjectId: 1001, Name: "name", Type: "slack", NotifySetting: `{"webhook_url": "https://example.com"}`}},
-			want:        &alert.PutNotificationResponse{Notification: &alert.Notification{NotificationId: 1001, ProjectId: 1001, Name: "name", Type: "slack", NotifySetting: `{"webhook_url":"https://e**********","channel_id":"","data":{},"locale":""}`, CreatedAt: now.Unix(), UpdatedAt: now.Unix()}},
+			want:        &alert.PutNotificationResponse{Notification: &alert.Notification{NotificationId: 1001, ProjectId: 1001, Name: "name", Type: "slack", NotifySetting: `{"webhook_url":"********","channel_id":"","data":{},"locale":""}`, CreatedAt: now.Unix(), UpdatedAt: now.Unix()}},
 			mockGetResp: &model.Notification{NotificationID: 1001, ProjectID: 1001, Name: "name", Type: "slack", NotifySetting: `{"webhook_url": "https://example.com"}`, CreatedAt: now, UpdatedAt: now},
 			mockUpResp:  &model.Notification{NotificationID: 1001, ProjectID: 1001, Name: "name", Type: "slack", NotifySetting: `{"webhook_url": "https://example.com"}`, CreatedAt: now, UpdatedAt: now},
 		},

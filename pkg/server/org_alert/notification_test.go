@@ -31,7 +31,7 @@ func TestListOrgNotification(t *testing.T) {
 			input: &org_alert.ListOrgNotificationRequest{OrganizationId: 1},
 			want: &org_alert.ListOrgNotificationResponse{
 				Notification: []*org_alert.OrgNotification{
-					{NotificationId: 1, Name: "notif1", OrganizationId: 1, Type: "slack", NotifySetting: `{"channel_id":"ch1"}`, CreatedAt: now.Unix(), UpdatedAt: now.Unix()},
+					{NotificationId: 1, Name: "notif1", OrganizationId: 1, Type: "slack", NotifySetting: `{"webhook_url":"","channel_id":"ch1","data":{},"locale":""}`, CreatedAt: now.Unix(), UpdatedAt: now.Unix()},
 				},
 			},
 			mockResp: []*model.OrganizationNotification{
@@ -90,7 +90,7 @@ func TestGetOrgNotification(t *testing.T) {
 			want: &org_alert.GetOrgNotificationResponse{
 				Notification: &org_alert.OrgNotification{
 					NotificationId: 1, Name: "notif1", OrganizationId: 1, Type: "slack",
-					NotifySetting: `{"channel_id":"ch1"}`,
+					NotifySetting: `{"webhook_url":"","channel_id":"ch1","data":{},"locale":""}`,
 					CreatedAt:     now.Unix(), UpdatedAt: now.Unix(),
 				},
 			},
@@ -144,6 +144,7 @@ func TestPutOrgNotification(t *testing.T) {
 		mockUpResp  *model.OrganizationNotification
 		mockUpErr   error
 	}{
+		{name: "cannot relabel legacy unknown notification", input: &org_alert.PutOrgNotificationRequest{OrganizationId: 1, NotificationId: 1, Name: "name", Type: "slack", NotifySetting: `{}`}, mockGetResp: &model.OrganizationNotification{OrganizationID: 1, NotificationID: 1, Type: "email", NotifySetting: `{"webhook_url":"secret"}`}, wantErr: true},
 		{
 			name: "OK Insert",
 			input: &org_alert.PutOrgNotificationRequest{
@@ -155,7 +156,7 @@ func TestPutOrgNotification(t *testing.T) {
 			want: &org_alert.PutOrgNotificationResponse{
 				Notification: &org_alert.OrgNotification{
 					NotificationId: 1, Name: "notif1", OrganizationId: 1, Type: "slack",
-					NotifySetting: `{"webhook_url":"https://e**********","channel_id":"","data":{},"locale":""}`,
+					NotifySetting: `{"webhook_url":"********","channel_id":"","data":{},"locale":""}`,
 					CreatedAt:     now.Unix(), UpdatedAt: now.Unix(),
 				},
 			},
@@ -173,7 +174,7 @@ func TestPutOrgNotification(t *testing.T) {
 			want: &org_alert.PutOrgNotificationResponse{
 				Notification: &org_alert.OrgNotification{
 					NotificationId: 1, Name: "notif1", OrganizationId: 1, Type: "slack",
-					NotifySetting: `{"webhook_url":"https://e**********","channel_id":"","data":{},"locale":""}`,
+					NotifySetting: `{"webhook_url":"********","channel_id":"","data":{},"locale":""}`,
 					CreatedAt:     now.Unix(), UpdatedAt: now.Unix(),
 				},
 			},
