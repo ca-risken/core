@@ -2,47 +2,36 @@ package db
 
 import (
 	"context"
-	"testing"
-
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/ca-risken/core/proto/finding"
 	"github.com/stretchr/testify/require"
+	"testing"
 )
 
 func TestListFindingPackages(t *testing.T) {
 	cases := []struct {
-		name         string
-		organization uint32
-		empty        bool
-	}{
-		{name: "project"}, {name: "organization", organization: 7}, {name: "empty", empty: true},
-	}
+		name  string
+		org   uint32
+		empty bool
+	}{{"project", 0, false}, {"organization", 7, false}, {"empty", 0, true}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			client, m, err := newMockClient()
 			require.NoError(t, err)
-			rows := sqlmock.NewRows([]string{"package_key", "current_version", "fixed_version", "finding_count"})
+			rows := sqlmock.NewRows([]string{"data_source", "method", "finding_count"})
 			if !c.empty {
-				rows.AddRow(`["NPM", "next", ""]`, "16.2.6", "16.3.6", 2).
-					AddRow(`["NPM", "next", ""]`, "16.2.9", "16.3.8", 3).
-					AddRow(`["OS", "next", "alpine"]`, "1", "", 1).
-					AddRow(`["", "", ""]`, "", "", 1)
+				rows.AddRow("aws:access-analyzer", "access_policy", 2).AddRow("aws:cloudsploit", "access_policy", 3).AddRow("google:scc", "review", 1)
 			}
-			m.ExpectQuery("SELECT package_key, current_version, fixed_version, COUNT").WillReturnRows(rows)
-			groups, err := client.ListFindingPackages(context.Background(), &finding.ListFindingRequest{ProjectId: 1, AssetType: "Image", AssetKey: "key", AssetProjectId: 1, ToScore: 1}, c.organization)
+			m.ExpectQuery("SELECT data_source,method,COUNT").WillReturnRows(rows)
+			groups, err := client.ListFindingPackages(context.Background(), &finding.ListFindingRequest{ProjectId: 1, AssetProjectId: 1, AssetType: "Image", AssetKey: "key", ToScore: 1}, c.org)
 			require.NoError(t, err)
 			if c.empty {
 				require.Empty(t, groups)
 			} else {
-				require.Len(t, groups, 3)
-				require.Equal(t, "next", groups[0].PackageName)
+				require.Len(t, groups, 2)
+				require.Equal(t, "access_policy", groups[0].WorkType)
 				require.Equal(t, uint64(5), groups[0].FindingCount)
-				require.Len(t, groups[0].Versions, 2)
-				var total uint64
-				for _, g := range groups {
-					total += g.FindingCount
-				}
-				require.Equal(t, uint64(7), total)
+				require.Equal(t, []string{"aws:access-analyzer", "aws:cloudsploit"}, groups[0].DataSources)
 			}
 			require.NoError(t, m.ExpectationsWereMet())
 		})

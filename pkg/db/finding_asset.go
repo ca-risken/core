@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/ca-risken/core/pkg/findingremediation"
 	"strconv"
 
 	"github.com/ca-risken/core/proto/finding"
@@ -37,10 +38,11 @@ func assetConditions(req *finding.ListFindingRequest) (string, []any) {
 		cond += " and finding.project_id = ?"
 		args = append(args, req.AssetProjectId)
 	}
-	if req.PackageKey != "" {
-		cond += " and CAST(" + packageKeySQL() + " AS BINARY) = CAST(? AS BINARY)"
-		args = append(args, req.PackageKey)
+	if method, selected := findingremediation.SelectedMethod(req.PackageKey); selected {
+		cond += " AND COALESCE((SELECT NULLIF(r.remediation_type,'') FROM recommend_finding rf JOIN recommend r ON r.recommend_id=rf.recommend_id AND r.data_source=finding.data_source WHERE rf.finding_id=finding.finding_id AND rf.project_id=finding.project_id),'review') = ?"
+		args = append(args, method)
 	}
+
 	return cond, args
 }
 
