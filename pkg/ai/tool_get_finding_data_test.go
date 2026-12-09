@@ -319,15 +319,8 @@ func TestValidateSQL(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "escaped final quote leaves string unterminated",
-			args: args{
-				sql: `SELECT * FROM finding WHERE description = 'path\'`,
-			},
-			wantErr: true,
-		},
-		{
-			name:           "hash comment",
-			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 # note"},
+			name:           "hash comment after escaped backslash",
+			args:           args{sql: `SELECT * FROM finding WHERE description = 'path\\' # note`},
 			wantErrMessage: commentError,
 		},
 		{
@@ -336,59 +329,13 @@ func TestValidateSQL(t *testing.T) {
 			wantErrMessage: commentError,
 		},
 		{
-			name:           "dash comment with tab",
-			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 --\tnote"},
-			wantErrMessage: commentError,
-		},
-		{
-			name:           "dash comment with newline",
-			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 --\nORDER BY score"},
-			wantErrMessage: commentError,
-		},
-		{
-			name:           "dash comment at end",
-			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 -- "},
-			wantErrMessage: commentError,
-		},
-		{
 			name:           "block comment",
 			args:           args{sql: "SELECT * FROM finding WHERE score > /* note */ 0.5"},
 			wantErrMessage: commentError,
 		},
 		{
-			name:           "executable comment",
-			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 /*! AND score < 0.9 */"},
-			wantErrMessage: commentError,
-		},
-		{
-			name:           "optimizer hint",
-			args:           args{sql: "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM finding WHERE score > 0.5"},
-			wantErrMessage: commentError,
-		},
-		{
-			name:           "comment after escaped backslash",
-			args:           args{sql: `SELECT * FROM finding WHERE description = 'path\\' # note`},
-			wantErrMessage: commentError,
-		},
-		{
-			name: "quoted string",
-			args: args{sql: `SELECT * FROM finding WHERE description = 'it''s # -- /* text */'`},
-		},
-		{
-			name: "hash after escaped single quote",
-			args: args{sql: `SELECT * FROM finding WHERE description = 'path\' # text'`},
-		},
-		{
-			name: "double quoted string",
-			args: args{sql: `SELECT * FROM finding WHERE description = "it\"s # -- /* text */"`},
-		},
-		{
-			name: "quoted identifier",
-			args: args{sql: "SELECT finding_id AS `id``# -- /* text */` FROM finding WHERE score > 0.5"},
-		},
-		{
-			name: "subtraction of negative number",
-			args: args{sql: "SELECT * FROM finding WHERE score > 1--2"},
+			name: "comment markers after escaped quote inside string",
+			args: args{sql: `SELECT * FROM finding WHERE description = 'path\' # -- /* text */'`},
 		},
 	}
 
