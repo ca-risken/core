@@ -16,6 +16,7 @@ func TestCompileAction(t *testing.T) {
 		{"legacy editor other write", "get|list|^finding/.+", "diagnosis/put-portscan-target", false},
 		{"new viewer read", "^[^/]+/(get|list)-[^/]+$", "finding/list-finding", true},
 		{"new viewer write", "^[^/]+/(get|list)-[^/]+$", "diagnosis/put-portscan-target", false},
+		{"custom grouped expression unchanged", "(foo|get|list)", "get", true},
 		{"custom policy unchanged", "aws/.*", "aws/put-aws", true},
 	}
 	for _, c := range cases {

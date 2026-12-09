@@ -6,12 +6,9 @@ import (
 )
 
 func CompileAction(pattern string) (*regexp.Regexp, error) {
-	alternatives := strings.Split(pattern, "|")
-	for index, alternative := range alternatives {
-		switch alternative {
-		case "get", "list":
-			alternatives[index] = "^[^/]+/" + alternative + "-[^/]+$"
-		}
+	const legacy = "get|list"
+	if pattern == legacy || strings.HasPrefix(pattern, legacy+"|") {
+		pattern = "^[^/]+/(get|list)-[^/]+$" + strings.TrimPrefix(pattern, legacy)
 	}
-	return regexp.Compile(strings.Join(alternatives, "|"))
+	return regexp.Compile(pattern)
 }
