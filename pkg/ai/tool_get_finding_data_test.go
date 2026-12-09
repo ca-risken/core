@@ -316,6 +316,13 @@ func TestValidateSQL(t *testing.T) {
 			},
 			wantErr: true,
 		},
+		{
+			name: "escaped final quote leaves string unterminated",
+			args: args{
+				sql: `SELECT * FROM finding WHERE description = 'path\'`,
+			},
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -362,6 +369,7 @@ func TestFindingSQLNonCommentMarkers(t *testing.T) {
 		sql  string
 	}{
 		{name: "quoted string", sql: `SELECT * FROM finding WHERE description = 'it''s # -- /* text */'`},
+		{name: "hash after escaped single quote", sql: `SELECT * FROM finding WHERE description = 'path\' # text'`},
 		{name: "double quoted string", sql: `SELECT * FROM finding WHERE description = "it\"s # -- /* text */"`},
 		{name: "quoted identifier", sql: "SELECT finding_id AS `id``# -- /* text */` FROM finding WHERE score > 0.5"},
 		{name: "subtraction of negative number", sql: "SELECT * FROM finding WHERE score > 1--2"},
