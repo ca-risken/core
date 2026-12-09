@@ -65,17 +65,16 @@ func MaskNotifySetting(notificationType, notifySetting string) (string, error) {
 		if err := json.Unmarshal([]byte(notifySetting), &setting); err != nil {
 			return "", err
 		}
-		if setting.WebhookURL == "" {
-			return notifySetting, nil
+		if setting.WebhookURL != "" {
+			setting.WebhookURL = "********"
 		}
-		setting.WebhookURL = maskRight(setting.WebhookURL, len(setting.WebhookURL)/2)
 		ret, err := json.Marshal(setting)
 		if err != nil {
 			return "", err
 		}
 		return string(ret), nil
 	default:
-		return notifySetting, nil
+		return "", nil
 	}
 }
 
@@ -145,12 +144,4 @@ func GetOrgTestMessageText(locale string) string {
 	default:
 		return testOrgNotificationMessageEn
 	}
-}
-
-func maskRight(s string, num int) string {
-	rs := []rune(s)
-	for i := num; i < len(rs); i++ {
-		rs[i] = '*'
-	}
-	return string(rs)
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ca-risken/core/pkg/model"
+	riskenslack "github.com/ca-risken/core/pkg/slack"
 	"github.com/ca-risken/core/proto/alert"
 	"github.com/ca-risken/core/proto/finding"
 	"github.com/ca-risken/core/proto/iam"
@@ -104,6 +105,9 @@ func (a *AlertService) PutNotification(ctx context.Context, req *alert.PutNotifi
 	if err != nil {
 		return nil, err
 	}
+	if req.Notification.Type != "slack" {
+		return nil, status.Error(codes.InvalidArgument, "unsupported notification type")
+	}
 	var existData *model.Notification
 	if !zero.IsZeroVal(req.Notification.NotificationId) {
 		existData, err = a.repository.GetNotification(ctx, req.ProjectId, req.Notification.NotificationId)
@@ -124,6 +128,9 @@ func (a *AlertService) PutNotification(ctx context.Context, req *alert.PutNotifi
 	}
 
 	if !zero.IsZeroVal(existData) {
+		if existData.Type != data.Type {
+			return nil, status.Error(codes.InvalidArgument, "notification type cannot be changed")
+		}
 		switch existData.Type {
 		case "slack":
 			convertedNotifySetting, err := a.replaceSlackNotifySetting(ctx, existData.NotifySetting, data.NotifySetting)
@@ -295,32 +302,7 @@ func (a *AlertService) convertNotification(ctx context.Context, n *model.Notific
 }
 
 func maskingNotifySetting(notificationType, notifySetting string) (string, error) {
-	switch notificationType {
-	case "slack":
-		var setting slackNotifySetting
-		if err := json.Unmarshal([]byte(notifySetting), &setting); err != nil {
-			return "", err
-		}
-		if setting.WebhookURL == "" {
-			return notifySetting, nil
-		}
-		setting.WebhookURL = maskRight(setting.WebhookURL, len(setting.WebhookURL)/2)
-		ret, err := json.Marshal(setting)
-		if err != nil {
-			return "", err
-		}
-		return string(ret), err
-	default:
-		return notifySetting, nil
-	}
-}
-
-func maskRight(s string, num int) string {
-	rs := []rune(s)
-	for i := num; i < len(rs); i++ {
-		rs[i] = '*'
-	}
-	return string(rs)
+	return riskenslack.MaskNotifySetting(notificationType, notifySetting)
 }
 
 const (

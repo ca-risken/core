@@ -10,6 +10,8 @@ import (
 	riskenslack "github.com/ca-risken/core/pkg/slack"
 	"github.com/ca-risken/core/proto/org_alert"
 	"github.com/golang/protobuf/ptypes/empty"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"gorm.io/gorm"
 )
 
@@ -56,6 +58,9 @@ func (s *OrgAlertService) PutOrgNotification(ctx context.Context, req *org_alert
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
+	if req.Type != "slack" {
+		return nil, status.Error(codes.InvalidArgument, "unsupported notification type")
+	}
 	if req.NotificationId == 0 {
 		if err := riskenslack.ValidateNewNotifySetting(req.NotifySetting); err != nil {
 			return nil, err
@@ -87,6 +92,9 @@ func (s *OrgAlertService) PutOrgNotification(ctx context.Context, req *org_alert
 	}
 
 	if existData != nil {
+		if existData.Type != data.Type {
+			return nil, status.Error(codes.InvalidArgument, "notification type cannot be changed")
+		}
 		switch existData.Type {
 		case "slack":
 			convertedNotifySetting, err := riskenslack.ReplaceNotifySetting(existData.NotifySetting, data.NotifySetting)
