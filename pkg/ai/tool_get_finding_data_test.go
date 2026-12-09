@@ -6,6 +6,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+const findingSQLCommentError = "sql must not contain comments"
+
 func TestFormatSQL(t *testing.T) {
 	type args struct {
 		sql       string
@@ -14,11 +16,12 @@ func TestFormatSQL(t *testing.T) {
 		offset    uint32
 	}
 	tests := []struct {
-		name       string
-		args       args
-		wantSQL    string
-		wantParams []any
-		wantErr    bool
+		name           string
+		args           args
+		wantSQL        string
+		wantParams     []any
+		wantErr        bool
+		wantErrMessage string
 	}{
 		{
 			name: "Simple SELECT with WHERE clause",
@@ -138,6 +141,16 @@ func TestFormatSQL(t *testing.T) {
 			wantSQL:    "SELECT * FROM (SELECT pf_scope.finding_id FROM finding pf_scope WHERE pf_scope.project_id = ? AND NOT EXISTS (SELECT 1 FROM pend_finding pf_scope_1 WHERE pf_scope_1.project_id = pf_scope.project_id AND pf_scope_1.finding_id = pf_scope.finding_id AND (pf_scope_1.expired_at IS NULL OR pf_scope_1.expired_at > NOW())) AND (pf_scope.score > 0.5)) as t LIMIT ? OFFSET ?",
 			wantParams: []any{uint32(9011), uint32(10), uint32(0)},
 		},
+		{
+			name: "hash comment after escaped backslash",
+			args: args{
+				sql:       `SELECT * FROM finding WHERE description = 'path\\' # note`,
+				projectID: 1,
+				limit:     50,
+			},
+			wantErr:        true,
+			wantErrMessage: findingSQLCommentError,
+		},
 	}
 
 	for _, tt := range tests {
@@ -147,6 +160,9 @@ func TestFormatSQL(t *testing.T) {
 				t.Fatalf("formatSQL() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			if tt.wantErr {
+				if tt.wantErrMessage != "" && err.Error() != tt.wantErrMessage {
+					t.Errorf("formatSQL() error = %v, want %q", err, tt.wantErrMessage)
+				}
 				return
 			}
 
@@ -161,7 +177,6 @@ func TestFormatSQL(t *testing.T) {
 }
 
 func TestValidateSQL(t *testing.T) {
-	const commentError = "sql must not contain comments"
 	type args struct {
 		sql string
 	}
@@ -319,19 +334,16 @@ func TestValidateSQL(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:           "hash comment after escaped backslash",
-			args:           args{sql: `SELECT * FROM finding WHERE description = 'path\\' # note`},
-			wantErrMessage: commentError,
-		},
-		{
 			name:           "dash comment",
 			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 -- note"},
-			wantErrMessage: commentError,
+			wantErr:        true,
+			wantErrMessage: findingSQLCommentError,
 		},
 		{
 			name:           "block comment",
 			args:           args{sql: "SELECT * FROM finding WHERE score > /* note */ 0.5"},
-			wantErrMessage: commentError,
+			wantErr:        true,
+			wantErrMessage: findingSQLCommentError,
 		},
 		{
 			name: "comment markers after escaped quote inside string",
@@ -341,21 +353,13 @@ func TestValidateSQL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			checkError := func(operation string, err error) {
-				t.Helper()
-				if tt.wantErrMessage != "" {
-					if err == nil || err.Error() != tt.wantErrMessage {
-						t.Errorf("%s error = %v, want %q", operation, err, tt.wantErrMessage)
-					}
-					return
-				}
-				if (err != nil) != tt.wantErr {
-					t.Errorf("%s error = %v, wantErr %v", operation, err, tt.wantErr)
-				}
+			err := validateSQL(tt.args.sql)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("validateSQL() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			checkError("validateSQL()", validateSQL(tt.args.sql))
-			_, _, err := formatSQL(tt.args.sql, 1, 50, 0)
-			checkError("formatSQL()", err)
+			if tt.wantErr && tt.wantErrMessage != "" && err.Error() != tt.wantErrMessage {
+				t.Errorf("validateSQL() error = %v, want %q", err, tt.wantErrMessage)
+			}
 		})
 	}
 }
