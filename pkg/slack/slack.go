@@ -74,7 +74,7 @@ func MaskNotifySetting(notificationType, notifySetting string) (string, error) {
 		}
 		return string(ret), nil
 	default:
-		return "", nil
+		return "{}", nil
 	}
 }
 

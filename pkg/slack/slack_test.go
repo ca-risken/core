@@ -80,11 +80,11 @@ func TestMaskNotifySetting(t *testing.T) {
 			name:             "Unknown type hides settings",
 			notificationType: "email",
 			notifySetting:    `{"to":"user@example.com"}`,
-			want:             ``,
+			want:             `{}`,
 		},
 		{name: "long URL does not reveal webhook token prefix", notificationType: "slack", notifySetting: `{"webhook_url":"https://hooks.slack.com/services/T123/B456/secret?padding=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`, want: `{"webhook_url":"********","channel_id":"","data":{},"locale":""}`},
 		{name: "URL credentials are fully hidden", notificationType: "slack", notifySetting: `{"webhook_url":"https://secret:password@example.com/hook"}`, want: `{"webhook_url":"********","channel_id":"","data":{},"locale":""}`},
-		{name: "unknown type cannot reveal legacy Slack credential", notificationType: "email", notifySetting: `{"webhook_url":"https://hooks.slack.com/services/secret"}`, want: ""},
+		{name: "unknown type cannot reveal legacy Slack credential", notificationType: "email", notifySetting: `{"webhook_url":"https://hooks.slack.com/services/secret"}`, want: "{}"},
 		{name: "unknown fields never bypass masking", notificationType: "slack", notifySetting: `{"channel_id":"ch1","token":"secret"}`, want: `{"webhook_url":"","channel_id":"ch1","data":{},"locale":""}`},
 		{
 			name:             "Slack invalid JSON",
