@@ -25,6 +25,9 @@ func TestDeleteProject(t *testing.T) {
 			mockClosure: func(mock sqlmock.Sqlmock) {
 				mock.ExpectBegin()
 				mock.ExpectExec(regexp.QuoteMeta(deleteOrgAlertCondNotificationByProject)).WillReturnResult(sqlmock.NewResult(0, 2))
+				for _, query := range deleteProjectIAM {
+					mock.ExpectExec(regexp.QuoteMeta(query)).WillReturnResult(sqlmock.NewResult(0, 1))
+				}
 				mock.ExpectExec(regexp.QuoteMeta(deleteProject)).WillReturnResult(sqlmock.NewResult(0, 1))
 				mock.ExpectCommit()
 			},
@@ -36,6 +39,9 @@ func TestDeleteProject(t *testing.T) {
 			mockClosure: func(mock sqlmock.Sqlmock) {
 				mock.ExpectBegin()
 				mock.ExpectExec(regexp.QuoteMeta(deleteOrgAlertCondNotificationByProject)).WillReturnResult(sqlmock.NewResult(0, 2))
+				for _, query := range deleteProjectIAM {
+					mock.ExpectExec(regexp.QuoteMeta(query)).WillReturnResult(sqlmock.NewResult(0, 1))
+				}
 				mock.ExpectExec(regexp.QuoteMeta(deleteProject)).WillReturnError(errors.New("DB error"))
 				mock.ExpectRollback()
 			},

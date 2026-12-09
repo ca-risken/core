@@ -201,7 +201,8 @@ from
   user u
   inner join user_organization_role uor using(user_id)
   inner join organization_role_policy orp using(role_id)
-  inner join organization_policy op using(policy_id) 
+  inner join organization_policy op using(policy_id)
+  inner join organization parent on parent.organization_id = op.organization_id
 where
   u.activated = 'true'
   and u.user_id = ?
@@ -210,7 +211,7 @@ where
 
 func (c *Client) GetOrgPolicyByUserID(ctx context.Context, userID, organizationID uint32) (*[]model.OrganizationPolicy, error) {
 	var data []model.OrganizationPolicy
-	if err := c.Slave.WithContext(ctx).Raw(getOrgPolicyByUserID, userID, organizationID).Scan(&data).Error; err != nil {
+	if err := c.Master.WithContext(ctx).Raw(getOrgPolicyByUserID, userID, organizationID).Scan(&data).Error; err != nil {
 		return nil, err
 	}
 	return &data, nil
@@ -224,6 +225,7 @@ from
   inner join organization_access_token_role oatr using(access_token_id)
   inner join organization_role_policy orp using(role_id)
   inner join organization_policy op using(policy_id)
+  inner join organization parent on parent.organization_id = op.organization_id
 where
   oat.organization_id = ?
   and oat.access_token_id = ?
@@ -232,7 +234,7 @@ where
 
 func (c *Client) GetOrgTokenPolicy(ctx context.Context, orgID, accessTokenID uint32) (*[]model.OrganizationPolicy, error) {
 	var data []model.OrganizationPolicy
-	if err := c.Slave.WithContext(ctx).Raw(selectGetOrgTokenPolicy, orgID, accessTokenID).Scan(&data).Error; err != nil {
+	if err := c.Master.WithContext(ctx).Raw(selectGetOrgTokenPolicy, orgID, accessTokenID).Scan(&data).Error; err != nil {
 		return nil, err
 	}
 	return &data, nil
@@ -583,7 +585,7 @@ func (c *Client) DeleteOrgAccessToken(ctx context.Context, orgID, accessTokenID 
 	return c.Master.WithContext(ctx).Exec(deleteOrgAccessToken, orgID, accessTokenID).Error
 }
 
-const selectGetActiveOrgAccessTokenHash = `select * from organization_access_token where organization_id = ? and access_token_id = ? and token_hash = ? and expired_at >= NOW()`
+const selectGetActiveOrgAccessTokenHash = `select * from organization_access_token where organization_id = ? and access_token_id = ? and token_hash = ? and expired_at >= NOW() and exists (select 1 from organization o where o.organization_id = organization_access_token.organization_id)`
 
 func (c *Client) GetActiveOrgAccessTokenHash(ctx context.Context, orgID, accessTokenID uint32, tokenHash string) (*model.OrganizationAccessToken, error) {
 	var data model.OrganizationAccessToken
@@ -610,7 +612,7 @@ where
 
 func (c *Client) ExistsOrgAccessTokenMaintainer(ctx context.Context, orgID, accessTokenID uint32) (bool, error) {
 	var user model.User
-	if err := c.Slave.WithContext(ctx).Raw(selectExistsOrgAccessTokenMaintainer, orgID, accessTokenID).First(&user).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := c.Master.WithContext(ctx).Raw(selectExistsOrgAccessTokenMaintainer, orgID, accessTokenID).First(&user).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
 	} else if err != nil {
 		return false, err

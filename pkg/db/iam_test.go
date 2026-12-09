@@ -92,14 +92,14 @@ func TestPutUser(t *testing.T) {
 		mockClosure func(mock sqlmock.Sqlmock)
 	}{
 		{
-			name: "OK",
+			name: "stale admin snapshot cannot restore revoked admin",
 			input: &model.User{
-				UserID: 1, Sub: "sub", Name: "name", UserIdpKey: "user_idp_key", Activated: true, IsAdmin: false,
+				UserID: 1, Sub: "sub", Name: "name", UserIdpKey: "user_idp_key", Activated: true, IsAdmin: true,
 			},
 			want:    &model.User{UserID: 1, Sub: "sub", Name: "name", UserIdpKey: "user_idp_key", Activated: true, IsAdmin: false, UpdatedAt: now, CreatedAt: now},
 			wantErr: false,
 			mockClosure: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(regexp.QuoteMeta(updateUser)).WillReturnResult(sqlmock.NewResult(1, 1))
+				mock.ExpectExec(regexp.QuoteMeta("UPDATE user SET name = ?, user_idp_key = ?, activated = ? WHERE user_id = ?")).WithArgs("name", "user_idp_key", "true", uint32(1)).WillReturnResult(sqlmock.NewResult(1, 1))
 				mock.ExpectQuery(regexp.QuoteMeta(selectGetUserBySub)).WillReturnRows(sqlmock.NewRows([]string{
 					"user_id", "sub", "name", "user_idp_key", "activated", "is_admin", "created_at", "updated_at"}).
 					AddRow(uint32(1), "sub", "name", "user_idp_key", true, false, now, now))
