@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strconv"
 
 	validation "github.com/go-ozzo/ozzo-validation/v4"
@@ -41,7 +42,9 @@ func validateAssetRequest(view bool, typ, key, sort string) error {
 		switch typ {
 		case "Workload", "Image", "VM", "Resource", "Unknown", "EC2Instance", "IAMUser", "IAMRole", "S3Bucket", "EC2SecurityGroup", "LambdaFunction", "RDSInstance", "EKSCluster", "KMSKey", "SNSTopic", "SQSQueue", "SecretsManagerSecret":
 		default:
-			return errors.New("invalid asset_type")
+			if ok, _ := regexp.MatchString(`^[A-Za-z][A-Za-z0-9 ._-]{0,31}$`, typ); !ok {
+				return errors.New("invalid asset_type")
+			}
 		}
 	}
 	if view {

@@ -86,7 +86,7 @@ func classifyAWS(source, data string) Asset {
 		Arn, AccountId, Region string
 		UserARN                string `json:"user_arn"`
 		RoleARN                string `json:"role_arn"`
-		Data                   struct{ Resource, AccountID, Region string }
+		Data                   struct{ Resource, AccountID, Region, Category string }
 	}
 	if json.Unmarshal([]byte(data), &r) != nil {
 		return unknownAWSAsset()
@@ -112,7 +112,7 @@ func classifyAWS(source, data string) Asset {
 		}
 		return a
 	case "aws:cloudsploit":
-		return awsAsset(r.Data.Resource)
+		return cloudSploitCategory(awsAsset(r.Data.Resource), r.Data.Category)
 	case "aws:guard-duty":
 		var target struct {
 			ResourceType      string
