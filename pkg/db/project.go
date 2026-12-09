@@ -186,10 +186,24 @@ const (
 	deleteOrgAlertCondNotificationByProject = `delete from organization_alert_cond_notification where project_id=?`
 )
 
+var deleteProjectIAM = []string{
+	`delete atr from access_token_role atr inner join access_token at using(access_token_id) where at.project_id = ?`,
+	`delete from access_token where project_id = ?`,
+	`delete from user_role where project_id = ?`,
+	`delete from role_policy where project_id = ?`,
+	`delete from organization_project where project_id = ?`,
+	`delete from organization_invitation where project_id = ?`,
+}
+
 func (c *Client) DeleteProject(ctx context.Context, projectID uint32) error {
 	return c.Master.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec(deleteOrgAlertCondNotificationByProject, projectID).Error; err != nil {
 			return err
+		}
+		for _, query := range deleteProjectIAM {
+			if err := tx.Exec(query, projectID).Error; err != nil {
+				return err
+			}
 		}
 		return tx.Exec(deleteProject, projectID).Error
 	})
