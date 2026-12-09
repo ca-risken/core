@@ -94,7 +94,7 @@ func TestAWSAssetTypes(t *testing.T) {
 		{"EC2Instance", false}, {"IAMUser", false}, {"IAMRole", false}, {"S3Bucket", false},
 		{"EC2SecurityGroup", false}, {"LambdaFunction", false}, {"RDSInstance", false},
 		{"EKSCluster", false}, {"KMSKey", false}, {"SNSTopic", false}, {"SQSQueue", false},
-		{"SecretsManagerSecret", false}, {"aws:portscan", true}, {"IAM", true},
+		{"SecretsManagerSecret", false}, {"aws:portscan", true}, {"IAM", false}, {"CloudTrail", false}, {"Storage", false}, {"bad/type", true}, {"too long " + strings.Repeat("a", 64), true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

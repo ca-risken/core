@@ -14,6 +14,7 @@ func classifyGoogle(source, data string) Asset {
 			Name string `json:"name"`
 		} `json:"asset"`
 		Resource string `json:"resource"`
+		Category string `json:"category"`
 	}
 	if json.Unmarshal([]byte(data), &record) != nil {
 		return Asset{Type: "Unknown", Name: "Unknown"}
@@ -22,7 +23,11 @@ func classifyGoogle(source, data string) Asset {
 	if source == "google:asset" {
 		full = record.Asset.Name
 	}
-	return googleResource(full)
+	a := googleResource(full)
+	if source == "google:cloudsploit" {
+		return cloudSploitCategory(a, record.Category)
+	}
+	return a
 }
 
 func googleResource(full string) Asset {
@@ -37,4 +42,18 @@ func googleResource(full string) Asset {
 		typ = "VM"
 	}
 	return Asset{Type: typ, Key: full, Name: full}
+}
+
+var cloudSploitCategoryName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9 ._-]{0,31}$`)
+
+func cloudSploitCategory(a Asset, category string) Asset {
+	if a.Type != "Resource" {
+		return a
+	}
+	category = strings.TrimSpace(category)
+	if !cloudSploitCategoryName.MatchString(category) || category == "Unknown" || category == "Resource" {
+		return Asset{Type: "Unknown", Name: a.Name}
+	}
+	a.Type = category
+	return a
 }

@@ -19,7 +19,7 @@ func TestAWSClassification(t *testing.T) {
 		{"admin ambiguous", "aws:admin-checker", `{"user_arn":"` + user + `","role_arn":"other"}`, "Unknown", ""},
 		{"cloud instance", "aws:cloudsploit", `{"data":{"Resource":"` + instance + `"}}`, "EC2Instance", instance},
 		{"cloud setting", "aws:cloudsploit", `{"data":{"Resource":"arn:aws:ec2:ap-northeast-1:123456789012:security-group/sg-123"}}`, "EC2SecurityGroup", "arn:aws:ec2:ap-northeast-1:123456789012:security-group/sg-123"},
-		{"cloud global resource", "aws:cloudsploit", `{"data":{"Resource":"arn:aws:cloudfront::123456789012:distribution/EXAMPLE"}}`, "Resource", "arn:aws:cloudfront::123456789012:distribution/EXAMPLE"},
+		{"cloud global resource", "aws:cloudsploit", `{"data":{"Resource":"arn:aws:cloudfront::123456789012:distribution/EXAMPLE","Category":"CloudFront"}}`, "CloudFront", "arn:aws:cloudfront::123456789012:distribution/EXAMPLE"},
 		{"missing regional scope", "aws:cloudsploit", `{"data":{"Resource":"arn:aws:ec2:::instance/i-123abc"}}`, "Unknown", ""},
 		{"empty resource identity", "aws:cloudsploit", `{"data":{"Resource":"arn:aws:ec2:ap-northeast-1:123456789012:instance/"}}`, "Unknown", ""},
 		{"admin wrong kind", "aws:admin-checker", `{"user_arn":"arn:aws:iam::123456789012:role/team/worker"}`, "Unknown", ""},

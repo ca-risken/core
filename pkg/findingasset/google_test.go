@@ -5,7 +5,7 @@ import "testing"
 func TestGoogleAssets(t *testing.T) {
 	cases := []struct{ name, source, data, typ string }{
 		{"asset bucket", "google:asset", `{"asset":{"name":"//storage.googleapis.com/demo"}}`, "Resource"},
-		{"cloudsploit bucket", "google:cloudsploit", `{"resource":"//storage.googleapis.com/demo"}`, "Resource"},
+		{"cloudsploit bucket", "google:cloudsploit", `{"resource":"//storage.googleapis.com/demo","category":"Storage"}`, "Storage"},
 		{"instance", "google:cloudsploit", `{"resource":"//compute.googleapis.com/projects/p/zones/z/instances/v"}`, "VM"},
 		{"ambiguous name", "google:cloudsploit", `{"resource":"demo"}`, "Unknown"},
 		{"account check", "google:cloudsploit", `{"resource":"N/A"}`, "Unknown"},
@@ -21,8 +21,8 @@ func TestGoogleAssets(t *testing.T) {
 		})
 	}
 	a := Classify("google:asset", "", `{"asset":{"name":"//storage.googleapis.com/demo"}}`)
-	b := Classify("google:cloudsploit", "", `{"resource":"//storage.googleapis.com/demo"}`)
-	if a.Key != b.Key || a.Type != b.Type {
-		t.Fatal("same full name must group together")
+	b := Classify("google:cloudsploit", "", `{"resource":"//storage.googleapis.com/demo","category":"Storage"}`)
+	if a.Key != b.Key {
+		t.Fatal("category must not change the resource identity")
 	}
 }
