@@ -327,3 +327,50 @@ func TestValidateSQL(t *testing.T) {
 		})
 	}
 }
+
+func TestFindingSQLComments(t *testing.T) {
+	tests := []struct {
+		name string
+		sql  string
+	}{
+		{name: "hash comment", sql: "SELECT * FROM finding WHERE score > 0.5 # note"},
+		{name: "dash comment", sql: "SELECT * FROM finding WHERE score > 0.5 -- note"},
+		{name: "dash comment with tab", sql: "SELECT * FROM finding WHERE score > 0.5 --\tnote"},
+		{name: "dash comment with newline", sql: "SELECT * FROM finding WHERE score > 0.5 --\nORDER BY score"},
+		{name: "dash comment at end", sql: "SELECT * FROM finding WHERE score > 0.5 -- "},
+		{name: "block comment", sql: "SELECT * FROM finding WHERE score > /* note */ 0.5"},
+		{name: "executable comment", sql: "SELECT * FROM finding WHERE score > 0.5 /*! AND score < 0.9 */"},
+		{name: "optimizer hint", sql: "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM finding WHERE score > 0.5"},
+		{name: "comment after escaped backslash", sql: `SELECT * FROM finding WHERE description = 'path\\' # note`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			const want = "sql must not contain comments"
+			if err := validateSQL(tt.sql); err == nil || err.Error() != want {
+				t.Errorf("validateSQL() error = %v, want %q", err, want)
+			}
+			if _, _, err := formatSQL(tt.sql, 1, 50, 0); err == nil || err.Error() != want {
+				t.Errorf("formatSQL() error = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+func TestFindingSQLNonCommentMarkers(t *testing.T) {
+	tests := []struct {
+		name string
+		sql  string
+	}{
+		{name: "quoted string", sql: `SELECT * FROM finding WHERE description = 'it''s # -- /* text */'`},
+		{name: "double quoted string", sql: `SELECT * FROM finding WHERE description = "it\"s # -- /* text */"`},
+		{name: "quoted identifier", sql: "SELECT finding_id AS `id``# -- /* text */` FROM finding WHERE score > 0.5"},
+		{name: "subtraction of negative number", sql: "SELECT * FROM finding WHERE score > 1--2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, _, err := formatSQL(tt.sql, 1, 50, 0); err != nil {
+				t.Errorf("formatSQL() error = %v", err)
+			}
+		})
+	}
+}
