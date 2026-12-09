@@ -90,6 +90,20 @@ func TestRemediationIngestionAndSearchMySQL(t *testing.T) {
 		require.Equal(t, int64(1), total)
 		require.Equal(t, []uint64{first.FindingID}, ids)
 	})
+	t.Run("nullable sort and legacy package key", func(t *testing.T) {
+		require.NoError(t, repo.Master.Exec("UPDATE finding SET description=NULL WHERE resource_name='remediation-integration'").Error)
+		req := &finding.ListFindingRequest{ProjectId: 1, AssetProjectId: 1, AssetType: "VM", AssetKey: first.AssetKey, PackageKey: `["NPM","example","","app:/app"]`, Limit: 20, Offset: 200, Sort: "description", Direction: "asc", ToScore: 1, ResourceName: []string{"remediation-integration"}}
+		ids, total, err := svc.packageFindingIDs(ctx, req, 0)
+		require.NoError(t, err)
+		require.Equal(t, int64(205), total)
+		require.Len(t, ids, 5)
+		req.Sort = "score"
+		req.Direction = "desc"
+		ids, total, err = svc.packageFindingIDs(ctx, req, 0)
+		require.NoError(t, err)
+		require.Equal(t, int64(205), total)
+		require.Len(t, ids, 5)
+	})
 	_, err = svc.PutRecommend(ctx, &finding.PutRecommendRequest{ProjectId: 1, FindingId: first.FindingID, DataSource: "google:scc", Type: "remediation-integration-new-type", Risk: "SOFTWARE_VULNERABILITY", Recommendation: "upgrade"})
 	require.NoError(t, err)
 	var method string
