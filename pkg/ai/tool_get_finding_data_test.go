@@ -161,13 +161,15 @@ func TestFormatSQL(t *testing.T) {
 }
 
 func TestValidateSQL(t *testing.T) {
+	const commentError = "sql must not contain comments"
 	type args struct {
 		sql string
 	}
 	tests := []struct {
-		name    string
-		args    args
-		wantErr bool
+		name           string
+		args           args
+		wantErr        bool
+		wantErrMessage string
 	}{
 		{
 			name: "Valid SELECT with WHERE",
@@ -323,62 +325,90 @@ func TestValidateSQL(t *testing.T) {
 			},
 			wantErr: true,
 		},
+		{
+			name:           "hash comment",
+			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 # note"},
+			wantErrMessage: commentError,
+		},
+		{
+			name:           "dash comment",
+			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 -- note"},
+			wantErrMessage: commentError,
+		},
+		{
+			name:           "dash comment with tab",
+			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 --\tnote"},
+			wantErrMessage: commentError,
+		},
+		{
+			name:           "dash comment with newline",
+			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 --\nORDER BY score"},
+			wantErrMessage: commentError,
+		},
+		{
+			name:           "dash comment at end",
+			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 -- "},
+			wantErrMessage: commentError,
+		},
+		{
+			name:           "block comment",
+			args:           args{sql: "SELECT * FROM finding WHERE score > /* note */ 0.5"},
+			wantErrMessage: commentError,
+		},
+		{
+			name:           "executable comment",
+			args:           args{sql: "SELECT * FROM finding WHERE score > 0.5 /*! AND score < 0.9 */"},
+			wantErrMessage: commentError,
+		},
+		{
+			name:           "optimizer hint",
+			args:           args{sql: "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM finding WHERE score > 0.5"},
+			wantErrMessage: commentError,
+		},
+		{
+			name:           "comment after escaped backslash",
+			args:           args{sql: `SELECT * FROM finding WHERE description = 'path\\' # note`},
+			wantErrMessage: commentError,
+		},
+		{
+			name: "quoted string",
+			args: args{sql: `SELECT * FROM finding WHERE description = 'it''s # -- /* text */'`},
+		},
+		{
+			name: "hash after escaped single quote",
+			args: args{sql: `SELECT * FROM finding WHERE description = 'path\' # text'`},
+		},
+		{
+			name: "double quoted string",
+			args: args{sql: `SELECT * FROM finding WHERE description = "it\"s # -- /* text */"`},
+		},
+		{
+			name: "quoted identifier",
+			args: args{sql: "SELECT finding_id AS `id``# -- /* text */` FROM finding WHERE score > 0.5"},
+		},
+		{
+			name: "subtraction of negative number",
+			args: args{sql: "SELECT * FROM finding WHERE score > 1--2"},
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateSQL(tt.args.sql)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("validateSQL() error = %v, wantErr %v", err, tt.wantErr)
+			checkError := func(operation string, err error) {
+				t.Helper()
+				if tt.wantErrMessage != "" {
+					if err == nil || err.Error() != tt.wantErrMessage {
+						t.Errorf("%s error = %v, want %q", operation, err, tt.wantErrMessage)
+					}
+					return
+				}
+				if (err != nil) != tt.wantErr {
+					t.Errorf("%s error = %v, wantErr %v", operation, err, tt.wantErr)
+				}
 			}
-		})
-	}
-}
-
-func TestFindingSQLComments(t *testing.T) {
-	tests := []struct {
-		name string
-		sql  string
-	}{
-		{name: "hash comment", sql: "SELECT * FROM finding WHERE score > 0.5 # note"},
-		{name: "dash comment", sql: "SELECT * FROM finding WHERE score > 0.5 -- note"},
-		{name: "dash comment with tab", sql: "SELECT * FROM finding WHERE score > 0.5 --\tnote"},
-		{name: "dash comment with newline", sql: "SELECT * FROM finding WHERE score > 0.5 --\nORDER BY score"},
-		{name: "dash comment at end", sql: "SELECT * FROM finding WHERE score > 0.5 -- "},
-		{name: "block comment", sql: "SELECT * FROM finding WHERE score > /* note */ 0.5"},
-		{name: "executable comment", sql: "SELECT * FROM finding WHERE score > 0.5 /*! AND score < 0.9 */"},
-		{name: "optimizer hint", sql: "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM finding WHERE score > 0.5"},
-		{name: "comment after escaped backslash", sql: `SELECT * FROM finding WHERE description = 'path\\' # note`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			const want = "sql must not contain comments"
-			if err := validateSQL(tt.sql); err == nil || err.Error() != want {
-				t.Errorf("validateSQL() error = %v, want %q", err, want)
-			}
-			if _, _, err := formatSQL(tt.sql, 1, 50, 0); err == nil || err.Error() != want {
-				t.Errorf("formatSQL() error = %v, want %q", err, want)
-			}
-		})
-	}
-}
-
-func TestFindingSQLNonCommentMarkers(t *testing.T) {
-	tests := []struct {
-		name string
-		sql  string
-	}{
-		{name: "quoted string", sql: `SELECT * FROM finding WHERE description = 'it''s # -- /* text */'`},
-		{name: "hash after escaped single quote", sql: `SELECT * FROM finding WHERE description = 'path\' # text'`},
-		{name: "double quoted string", sql: `SELECT * FROM finding WHERE description = "it\"s # -- /* text */"`},
-		{name: "quoted identifier", sql: "SELECT finding_id AS `id``# -- /* text */` FROM finding WHERE score > 0.5"},
-		{name: "subtraction of negative number", sql: "SELECT * FROM finding WHERE score > 1--2"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if _, _, err := formatSQL(tt.sql, 1, 50, 0); err != nil {
-				t.Errorf("formatSQL() error = %v", err)
-			}
+			checkError("validateSQL()", validateSQL(tt.args.sql))
+			_, _, err := formatSQL(tt.args.sql, 1, 50, 0)
+			checkError("formatSQL()", err)
 		})
 	}
 }
