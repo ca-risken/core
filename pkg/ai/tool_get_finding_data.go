@@ -410,7 +410,7 @@ func scanSQLWords(sql string) ([]sqlWord, error) {
 				continue
 			}
 			if ch == quote {
-				if i+1 < len(sql) && sql[i+1] == ch {
+				if quote != '`' && i+1 < len(sql) && sql[i+1] == ch {
 					i++
 					continue
 				}
