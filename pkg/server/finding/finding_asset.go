@@ -2,8 +2,7 @@ package finding
 
 import (
 	"context"
-	"encoding/json"
-	"sort"
+	"github.com/ca-risken/core/pkg/findingremediation"
 
 	"github.com/ca-risken/core/proto/finding"
 )
@@ -15,6 +14,12 @@ func (f *FindingService) listFindingAssetView(ctx context.Context, r *finding.Li
 	if r.PackageView {
 		packages, total, count, err := f.listFindingPackages(ctx, r, 0)
 		return &finding.ListFindingResponse{Packages: packages, Total: total, Count: uint32(len(packages)), TotalFindingCount: count}, err
+	}
+	if r.PackageKey != "" {
+		if _, method := findingremediation.MethodFromKey(r.PackageKey); !method {
+			ids, total, err := f.packageFindingIDs(ctx, r, 0)
+			return &finding.ListFindingResponse{FindingId: ids, Total: convertToUint32(total), Count: uint32(len(ids))}, err
+		}
 	}
 	assets, total, totalFindings, err := f.repository.ListFindingAssets(ctx, r, 0)
 	if err != nil {
@@ -35,7 +40,13 @@ func (f *FindingService) listFindingAssetView(ctx context.Context, r *finding.Li
 }
 
 func (f *FindingService) listFindingPackages(ctx context.Context, r *finding.ListFindingRequest, orgID uint32) ([]*finding.FindingPackage, uint32, uint64, error) {
-	groups, err := f.repository.ListFindingPackages(ctx, r, orgID)
+	var groups []*finding.FindingPackage
+	var err error
+	if r.PackageKey == "" {
+		groups, err = f.repository.ListFindingPackages(ctx, r, orgID)
+	} else {
+		groups, err = f.packageBreakdown(ctx, r, orgID)
+	}
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -43,45 +54,8 @@ func (f *FindingService) listFindingPackages(ctx context.Context, r *finding.Lis
 	for _, g := range groups {
 		count += g.FindingCount
 	}
-	type work struct {
-		review   bool
-		key      string
-		count    uint64
-		packages []*finding.FindingPackage
-	}
-	works := []*work{}
-	byWork := map[string]*work{}
-	for _, g := range groups {
-		location := g.WorkLocation
-		if g.WorkType == "location" {
-			location = ""
-		}
-		encoded, _ := json.Marshal([]string{g.WorkType, location})
-		key := string(encoded)
-		w := byWork[key]
-		if w == nil {
-			w = &work{key: key, review: g.WorkType == ""}
-			byWork[key] = w
-			works = append(works, w)
-		}
-		w.count += g.FindingCount
-		w.packages = append(w.packages, g)
-	}
-	sort.Slice(works, func(i, j int) bool {
-		if works[i].review != works[j].review {
-			return !works[i].review
-		}
-		if works[i].count != works[j].count {
-			return works[i].count > works[j].count
-		}
-		return works[i].key < works[j].key
-	})
-	total := len(works)
+	total := len(groups)
 	start := min(int(r.Offset), total)
 	end := min(start+int(r.Limit), total)
-	page := []*finding.FindingPackage{}
-	for _, w := range works[start:end] {
-		page = append(page, w.packages...)
-	}
-	return page, uint32(total), count, nil
+	return groups[start:end], uint32(total), count, nil
 }

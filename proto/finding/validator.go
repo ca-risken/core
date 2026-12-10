@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"strconv"
+	"strings"
 
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	"github.com/go-ozzo/ozzo-validation/v4/is"
@@ -64,7 +65,7 @@ func validatePackageRequest(view bool, key string, assetView bool, assetType, as
 	if assetView || assetType == "" || assetKey == "" || projectID == 0 {
 		return errors.New("package requests require one asset and its project")
 	}
-	if view && key != "" {
+	if view && key != "" && !isRemediationKey(key) {
 		return errors.New("package_view and package_key cannot be combined")
 	}
 	if key != "" {
@@ -586,4 +587,9 @@ func (u *UpdateFindingAISummaryRequest) Validate() error {
 		validation.Field(&u.AiSummary, validation.Required, validation.Length(1, 10000)),
 		validation.Field(&u.AiSummaryCreatedAt, validation.Required, validation.Min(int64(1)), validation.Max(int64(253402268399))), // 1970-01-01T00:00:01 ~ 9999-12-31T23:59:59
 	)
+}
+
+func isRemediationKey(key string) bool {
+	var parts []string
+	return json.Unmarshal([]byte(key), &parts) == nil && len(parts) == 4 && parts[0] == "" && parts[1] == "" && parts[2] == "" && strings.HasPrefix(parts[3], "remediation:") && len(parts[3]) > len("remediation:") && !strings.Contains(strings.TrimPrefix(parts[3], "remediation:"), ":")
 }

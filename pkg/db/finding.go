@@ -30,6 +30,8 @@ type FindingWithPend struct {
 }
 
 type FindingRepository interface {
+	ListFindingPackageBatch(context.Context, *finding.ListFindingRequest, uint32, *model.Finding, int) ([]model.Finding, error)
+	ListFindingForOrgByIDs(context.Context, *finding.ListFindingForOrgRequest, []uint64) (*[]FindingWithPend, error)
 	// Finding
 	ListFindingPackages(context.Context, *finding.ListFindingRequest, uint32) ([]*finding.FindingPackage, error)
 	ListFindingAssets(context.Context, *finding.ListFindingRequest, uint32) ([]*finding.FindingAsset, int64, uint64, error)
@@ -144,6 +146,15 @@ func (c *Client) ListFinding(ctx context.Context, req *finding.ListFindingReques
 }
 
 func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFindingForOrgRequest) (*[]FindingWithPend, error) {
+	return c.listFindingForOrg(ctx, req, nil)
+}
+func (c *Client) ListFindingForOrgByIDs(ctx context.Context, req *finding.ListFindingForOrgRequest, ids []uint64) (*[]FindingWithPend, error) {
+	if len(ids) == 0 {
+		return &[]FindingWithPend{}, nil
+	}
+	return c.listFindingForOrg(ctx, req, ids)
+}
+func (c *Client) listFindingForOrg(ctx context.Context, req *finding.ListFindingForOrgRequest, ids []uint64) (*[]FindingWithPend, error) {
 	limit := req.Limit
 	if limit <= 0 || limit > 200 {
 		limit = 200
@@ -172,6 +183,10 @@ func (c *Client) ListFindingForOrg(ctx context.Context, req *finding.ListFinding
 		req.FromScore, req.ToScore, req.FindingId,
 		req.DataSource, req.ResourceName, req.Tag)
 
+	if ids != nil {
+		cond += " and finding.finding_id IN (?)"
+		params = append(params, ids)
+	}
 	cond += " and op.organization_id = ?"
 	params = append(params, req.OrganizationId)
 
@@ -1217,12 +1232,12 @@ func generateBulkUpsertRecommendSQL(data []*model.Recommend) (string, []interfac
 	var params []interface{}
 	sql := `
 INSERT INTO recommend
-  (recommend_id, data_source, type, risk, recommendation)
+  (recommend_id, data_source, type, risk, recommendation, remediation_type)
 VALUES`
 	for _, d := range data {
 		sql += `
-  (?, ?, ?, ?, ?),`
-		params = append(params, d.RecommendID, d.DataSource, d.Type, d.Risk, d.Recommendation)
+  (?, ?, ?, ?, ?, ?),`
+		params = append(params, d.RecommendID, d.DataSource, d.Type, d.Risk, d.Recommendation, d.RemediationType)
 	}
 	sql = strings.TrimRight(sql, ",")
 	sql += `
@@ -1231,6 +1246,7 @@ ON DUPLICATE KEY UPDATE
   type=VALUES(type),
   risk=VALUES(risk),
   recommendation=VALUES(recommendation),
+  remediation_type=VALUES(remediation_type),
   updated_at=NOW()`
 	return sql, params
 }
@@ -1264,6 +1280,7 @@ VALUES`
 	sql = strings.TrimRight(sql, ",")
 	sql += `
 ON DUPLICATE KEY UPDATE
+  recommend_id=VALUES(recommend_id),
   updated_at=NOW()`
 	return sql, params
 }

@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/ca-risken/core/pkg/db"
+	"github.com/ca-risken/core/pkg/findingremediation"
+	"google.golang.org/protobuf/proto"
 	"math"
 	"strconv"
 	"time"
@@ -65,6 +68,22 @@ func (f *FindingService) ListFindingForOrg(ctx context.Context, req *finding.Lis
 		}
 		return &finding.ListFindingForOrgResponse{Assets: assets, Count: uint32(len(assets)), Total: convertToUint32(total), TotalFindingCount: totalFindings}, nil
 	}
+	if req.PackageKey != "" {
+		if _, method := findingremediation.MethodFromKey(req.PackageKey); !method {
+			ids, total, err := f.packageFindingIDs(ctx, orgAssetRequest(param), req.OrganizationId)
+			if err != nil {
+				return nil, err
+			}
+			detailReq := proto.Clone(param).(*finding.ListFindingForOrgRequest)
+			detailReq.PackageKey = ""
+			detailReq.Offset = 0
+			list, err := f.repository.ListFindingForOrgByIDs(ctx, detailReq, ids)
+			if err != nil {
+				return nil, err
+			}
+			return findingOrgPackageResponse(list, total), nil
+		}
+	}
 	var total int64
 	var err error
 	if req.AssetType != "" || req.AssetKey != "" || req.AssetProjectId != 0 || req.AssetName != "" {
@@ -90,6 +109,10 @@ func (f *FindingService) ListFindingForOrg(ctx context.Context, req *finding.Lis
 		return nil, err
 	}
 
+	return findingOrgPackageResponse(list, total), nil
+}
+
+func findingOrgPackageResponse(list *[]db.FindingWithPend, total int64) *finding.ListFindingForOrgResponse {
 	var findingDetails []*finding.FindingDetail
 	for _, data := range *list {
 		var status string
@@ -133,7 +156,7 @@ func (f *FindingService) ListFindingForOrg(ctx context.Context, req *finding.Lis
 			FindingTags: findingTags,
 		})
 	}
-	return &finding.ListFindingForOrgResponse{Findings: findingDetails, Count: uint32(len(findingDetails)), Total: convertToUint32(total)}, nil
+	return &finding.ListFindingForOrgResponse{Findings: findingDetails, Count: uint32(len(findingDetails)), Total: convertToUint32(total)}
 }
 
 func convertListFindingRequest(req *finding.ListFindingRequest) *finding.ListFindingRequest {

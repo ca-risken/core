@@ -85,22 +85,22 @@ message ListFindingRequest {
   FindingStatus status = 13;
   uint64 finding_id = 14;
   uint32 alert_id = 15;
- bool asset_view = 16;
- string asset_type = 17;
- string asset_key = 18;
- uint32 asset_project_id = 19;
- bool package_view = 20;
- string package_key = 21;
- string asset_name = 22;
+  bool asset_view = 16;
+  string asset_type = 17;
+  string asset_key = 18;
+  uint32 asset_project_id = 19;
+  bool package_view = 20;
+  string package_key = 21;
+  string asset_name = 22;
 }
 
 message ListFindingResponse {
   repeated uint64 finding_id = 1;
   uint32 count = 2;
   uint32 total = 3;
- repeated FindingAsset assets = 4;
- uint64 total_finding_count = 5;
- repeated FindingPackage packages = 6;
+  repeated FindingAsset assets = 4;
+  uint64 total_finding_count = 5;
+  repeated FindingPackage packages = 6;
 }
 
 message ListFindingForOrgRequest {
@@ -116,13 +116,13 @@ message ListFindingForOrgRequest {
   int32 limit = 12;
   FindingStatus status = 13;
   uint64 finding_id = 14;
- bool asset_view = 15;
- string asset_type = 16;
- string asset_key = 17;
- uint32 asset_project_id = 18;
- bool package_view = 19;
- string package_key = 20;
- string asset_name = 21;
+  bool asset_view = 15;
+  string asset_type = 16;
+  string asset_key = 17;
+  uint32 asset_project_id = 18;
+  bool package_view = 19;
+  string package_key = 20;
+  string asset_name = 21;
 }
 
 message PendInfo {
@@ -142,9 +142,9 @@ message ListFindingForOrgResponse {
   repeated FindingDetail findings = 1;
   uint32 count = 2;
   uint32 total = 3;
- repeated FindingAsset assets = 4;
- uint64 total_finding_count = 5;
- repeated FindingPackage packages = 6;
+  repeated FindingAsset assets = 4;
+  uint64 total_finding_count = 5;
+  repeated FindingPackage packages = 6;
 }
 
 message BatchListFindingRequest {
@@ -420,17 +420,18 @@ message UntagByResourceNameRequest {
 }
 
 message FindingPackage {
- string package_key = 1;
- string package_name = 2;
- string package_type = 3;
- string platform = 4;
- uint64 finding_count = 5;
- repeated FindingPackageVersion versions = 6;
- string work_type = 7;
- string work_location = 8;
+  repeated string data_sources = 9;
+  string package_key = 1;
+  string package_name = 2;
+  string package_type = 3;
+  string platform = 4;
+  uint64 finding_count = 5;
+  repeated FindingPackageVersion versions = 6;
+  string work_type = 7;
+  string work_location = 8;
 }
 message FindingPackageVersion {
- string current_version = 1;
- string fixed_version = 2;
- uint64 finding_count = 3;
+  string current_version = 1;
+  string fixed_version = 2;
+  uint64 finding_count = 3;
 }

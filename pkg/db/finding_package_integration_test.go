@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/ca-risken/core/pkg/findingremediation"
 	"os"
 	"testing"
 
@@ -15,12 +16,13 @@ import (
 )
 
 func TestFindingPackagesMySQL(t *testing.T) {
-	if os.Getenv("FINDING_ASSET_TEST_DSN") == "" {
+	if os.Getenv("REMEDIATION_TEST_SCHEMA") == "" {
 		t.Skip("dedicated MySQL fixture not configured")
 	}
-	client, err := NewClient(&Config{MasterHost: "db.middleware.svc.cluster.local", SlaveHost: "db.middleware.svc.cluster.local", MasterUser: "root", SlaveUser: "root", Schema: "scc_asset_t003", Port: 3306}, logging.NewLogger())
+	client, err := NewClient(&Config{MasterHost: "db.middleware.svc.cluster.local", SlaveHost: "db.middleware.svc.cluster.local", MasterUser: "root", SlaveUser: "root", Schema: os.Getenv("REMEDIATION_TEST_SCHEMA") + "_db", Port: 3306}, logging.NewLogger())
 	require.NoError(t, err)
 	ctx := context.Background()
+	require.NoError(t, client.Master.Exec("INSERT IGNORE INTO organization_project(organization_id,project_id) VALUES(7,1),(8,2)").Error)
 	sum := sha256.Sum256([]byte("package-integration"))
 	key := base64.RawURLEncoding.EncodeToString(sum[:])
 	type pkg struct {
@@ -37,6 +39,8 @@ func TestFindingPackagesMySQL(t *testing.T) {
 	cleanup := func() {
 		client.Master.Exec("DELETE FROM finding_tag WHERE finding_id BETWEEN 90001 AND 90006")
 		client.Master.Exec("DELETE FROM pend_finding WHERE finding_id BETWEEN 90001 AND 90006")
+		client.Master.Exec("DELETE FROM recommend_finding WHERE finding_id BETWEEN 90001 AND 90006")
+		client.Master.Exec("DELETE FROM recommend WHERE recommend_id BETWEEN 90001 AND 90006")
 		client.Master.Exec("DELETE FROM finding WHERE finding_id BETWEEN 90001 AND 90006")
 	}
 	cleanup()
@@ -49,8 +53,13 @@ func TestFindingPackagesMySQL(t *testing.T) {
 			raw = string(data)
 		}
 		require.NoError(t, client.BulkUpsertFinding(ctx, []*model.Finding{{FindingID: uint64(90001 + i), ProjectID: 1, DataSource: "google:scc", DataSourceID: string(rune('a' + i)), ResourceName: "fixture", Score: 0.9, Data: raw, AssetType: "Image", AssetKey: key, AssetName: "fixture"}}))
+		rec, err := client.UpsertRecommend(ctx, &model.Recommend{RecommendID: uint32(90001 + i), DataSource: "google:scc", Type: "package-fixture-" + string(rune('a'+i)), RemediationType: findingremediation.Classify("google:scc", "", "", raw)})
+		require.NoError(t, err)
+		_, err = client.UpsertRecommendFinding(ctx, &model.RecommendFinding{FindingID: uint64(90001 + i), RecommendID: rec.RecommendID, ProjectID: 1})
+		require.NoError(t, err)
 	}
-	require.NoError(t, client.Master.Exec("INSERT INTO finding_tag VALUES(90001,90001,1,'package-a'),(90002,90001,1,'package-b')").Error)
+
+	require.NoError(t, client.Master.Exec("INSERT INTO finding_tag(finding_tag_id,finding_id,project_id,tag) VALUES(90001,90001,1,'package-a'),(90002,90001,1,'package-b')").Error)
 	require.NoError(t, client.Master.Exec("INSERT INTO pend_finding(finding_id,project_id) VALUES(90002,1)").Error)
 	for _, filter := range []struct {
 		name   string
@@ -81,7 +90,7 @@ func TestFindingPackagesMySQL(t *testing.T) {
 		groups  int
 		count   uint64
 	}{
-		{"project", 0, 1, 4, 6}, {"organization", 7, 1, 4, 6}, {"other project", 0, 2, 0, 0}, {"outside organization", 8, 1, 0, 0},
+		{"project", 0, 1, 3, 6}, {"organization", 7, 1, 3, 6}, {"other project", 0, 2, 0, 0}, {"outside organization", 8, 1, 0, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -106,56 +115,65 @@ func TestFindingPackagesMySQL(t *testing.T) {
 			require.Equal(t, c.count, count)
 		})
 	}
-	pathCases := []struct {
-		name, typ      string
-		paths          []string
-		kind, location string
-	}{
-		{"app", "NPM", []string{"/app/node_modules/next/package.json"}, "app", "/app"},
-		{"pnpm", "NPM", []string{"/app/node_modules/.pnpm/next@16.2.6/node_modules/next/package.json"}, "app", "/app"},
-		{"same app", "NPM", []string{"/app/node_modules/next/package.json", "/app/node_modules/.pnpm/next@16.2.9/node_modules/next/package.json"}, "app", "/app"},
-		{"different apps", "NPM", []string{"/app/node_modules/next/package.json", "/other/node_modules/next/package.json"}, "location", ""},
-		{"missing path", "NPM", nil, "location", ""},
-		{"app root", "NPM", []string{"/app/package.json"}, "app", "/app"},
-		{"same app different layouts", "NPM", []string{"/app/node_modules/next/package.json", "/app/package.json"}, "app", "/app"},
-		{"bundled npm", "NPM", []string{"/usr/local/lib/node_modules/npm/node_modules/next/package.json"}, "location", "/usr/local/lib/node_modules"},
-		{"bundled corepack", "NPM", []string{"/usr/lib/node_modules/corepack/node_modules/next/package.json"}, "location", "/usr/lib/node_modules"},
-		{"other global package", "NPM", []string{"/usr/lib/node_modules/other/node_modules/next/package.json"}, "location", "/usr/lib/node_modules"},
-		{"relative traversal", "NPM", []string{"/usr/local/lib/node_modules/npm/../other/package.json"}, "location", ""},
-		{"java app", "MAVEN", []string{"/app/example.jar"}, "app", "/app"},
-		{"python app", "PYPI", []string{"/app/venv/lib/python3.12/site-packages/requests/__init__.py"}, "app", "/app"},
-		{"python shared", "PYPI", []string{"/usr/local/lib/python3.12/site-packages/pip/_vendor/requests/__init__.py"}, "location", "/usr/local/lib/python3.12/site-packages"},
-		{"python dist", "PYPI", []string{"/usr/lib/python3/dist-packages/requests/__init__.py"}, "location", "/usr/lib/python3/dist-packages"},
-		{"java shared", "MAVEN", []string{"/opt/service/lib/example.jar"}, "location", "/opt/service/lib"},
-		{"other npm app directory", "NPM", []string{"/service/node_modules/.pnpm/next@1.0/node_modules/next/package.json"}, "location", "/service/node_modules"},
-		{"different app prefixes", "PYPI", []string{"/app2/site-packages/requests/__init__.py"}, "location", "/app2/site-packages"},
-		{"unknown package type with app path", "", []string{"/app/lib/example.jar"}, "app", "/app"},
-		{"relative path", "PYPI", []string{"venv/lib/site-packages/a.py"}, "location", "/venv/lib/site-packages"},
-		{"different directories", "MAVEN", []string{"/opt/a/lib/a.jar", "/opt/b/lib/a.jar"}, "location", ""},
-		{"OS overrides app location", "OS", []string{"/app/node_modules/example/package.json"}, "os", "alpine"},
+}
 
-		{"os", "OS", nil, "os", "alpine"},
+func TestRemediationJoinIntegrityMySQL(t *testing.T) {
+	schema := os.Getenv("REMEDIATION_TEST_SCHEMA")
+	if schema == "" {
+		t.Skip("dedicated schema not configured")
 	}
-	for _, c := range pathCases {
-		t.Run("path/"+c.name, func(t *testing.T) {
-			files := []map[string]string{}
-			for _, p := range c.paths {
-				files = append(files, map[string]string{"path": p})
+	client, err := NewClient(&Config{MasterHost: "db.middleware.svc.cluster.local", SlaveHost: "db.middleware.svc.cluster.local", MasterUser: "root", SlaveUser: "root", Schema: schema + "_db", Port: 3306}, logging.NewLogger())
+	require.NoError(t, err)
+	ctx := context.Background()
+	key := "remediation-integrity"
+	clean := func() {
+		for _, table := range []string{"finding_tag", "pend_finding", "recommend_finding", "finding"} {
+			require.NoError(t, client.Master.Exec("DELETE FROM "+table+" WHERE finding_id BETWEEN 90101 AND 90106").Error)
+		}
+		require.NoError(t, client.Master.Exec("DELETE FROM recommend WHERE recommend_id BETWEEN 90101 AND 90106").Error)
+	}
+	clean()
+	defer clean()
+	for i, source := range []string{"aws:access-analyzer", "aws:cloudsploit", "google:scc", "google:scc", "google:scc", "google:scc"} {
+		id := uint64(90101 + i)
+		require.NoError(t, client.BulkUpsertFinding(ctx, []*model.Finding{{FindingID: id, ProjectID: 1, DataSource: source, DataSourceID: "integrity-" + string(rune('a'+i)), AssetType: "Resource", AssetKey: key, ResourceName: "fixture", Score: .9, Data: `{}`}}))
+		if i == 4 {
+			continue
+		}
+		recSource, project, method := source, uint32(1), "access_policy"
+		if i == 2 {
+			recSource = "aws:access-analyzer"
+		}
+		if i == 3 {
+			project = 2
+		}
+		if i == 5 {
+			method = ""
+		}
+		require.NoError(t, client.Master.Exec("INSERT INTO recommend(recommend_id,data_source,type,remediation_type) VALUES(?,?,?,?)", id, recSource, "integrity-"+string(rune('a'+i)), method).Error)
+		require.NoError(t, client.Master.Exec("INSERT INTO recommend_finding(finding_id,recommend_id,project_id) VALUES(?,?,?)", id, id, project).Error)
+	}
+	require.NoError(t, client.Master.Exec("INSERT INTO finding_tag(finding_id,project_id,tag) VALUES(90101,1,'integrity-a'),(90101,1,'integrity-b')").Error)
+	require.NoError(t, client.Master.Exec("INSERT INTO pend_finding(finding_id,project_id) VALUES(90102,1)").Error)
+	cases := []struct {
+		name           string
+		tags           []string
+		status         finding.FindingStatus
+		policy, review uint64
+	}{{"cross source and invalid relations", nil, 0, 2, 4}, {"duplicate tags", []string{"integrity-a", "integrity-b"}, 0, 1, 0}, {"pending", nil, finding.FindingStatus_FINDING_PENDING, 1, 0}, {"active", nil, finding.FindingStatus_FINDING_ACTIVE, 1, 4}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			groups, err := client.ListFindingPackages(ctx, &finding.ListFindingRequest{ProjectId: 1, AssetProjectId: 1, AssetType: "Resource", AssetKey: key, ToScore: 1, Tag: c.tags, Status: c.status}, 0)
+			require.NoError(t, err)
+			counts := map[string]uint64{}
+			for _, g := range groups {
+				counts[g.WorkType] = g.FindingCount
+				if c.name == "cross source and invalid relations" && g.WorkType == "access_policy" {
+					require.Equal(t, []string{"aws:access-analyzer", "aws:cloudsploit"}, g.DataSources)
+				}
 			}
-			data, err := json.Marshal(map[string]any{"finding": map[string]any{"files": files, "vulnerability": map[string]any{"offending_package": pkg{"next", c.typ, "1", "alpine"}, "fixed_package": pkg{"next", c.typ, "2", "alpine"}}}})
-			require.NoError(t, err)
-			require.NoError(t, client.Master.Exec("UPDATE finding SET data=? WHERE finding_id=90001", string(data)).Error)
-			req := &finding.ListFindingRequest{ProjectId: 1, AssetProjectId: 1, AssetType: "Image", AssetKey: key, FindingId: 90001, ToScore: 1, Sort: "finding_id", Direction: "asc", Limit: 20}
-			groups, err := client.ListFindingPackages(ctx, req, 0)
-			require.NoError(t, err)
-			require.Len(t, groups, 1)
-			require.Equal(t, c.kind, groups[0].WorkType)
-			require.Equal(t, c.location, groups[0].WorkLocation)
-			req.PackageKey = groups[0].PackageKey
-			items, err := client.ListFinding(ctx, req)
-			require.NoError(t, err)
-			require.Len(t, *items, 1)
+			require.Equal(t, c.policy, counts["access_policy"])
+			require.Equal(t, c.review, counts["review"])
 		})
 	}
-
 }
