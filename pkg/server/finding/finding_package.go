@@ -2,18 +2,37 @@ package finding
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/ca-risken/core/pkg/findingremediation"
 	"github.com/ca-risken/core/pkg/model"
 	"github.com/ca-risken/core/proto/finding"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
 const packageBatchSize = 100
+const packageScanTimeout = 30 * time.Second
 
-func (f *FindingService) scanPackageFindings(ctx context.Context, r *finding.ListFindingRequest, org uint32, visit func(model.Finding) error) error {
+func (f *FindingService) scanPackageFindings(ctx context.Context, r *finding.ListFindingRequest, org uint32, visit func(model.Finding) error) (err error) {
+	ctx, cancel := context.WithTimeout(ctx, packageScanTimeout)
+	defer cancel()
+	defer func() {
+		contextErr := ctx.Err()
+		if contextErr == nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)) {
+			contextErr = err
+		}
+		if errors.Is(contextErr, context.DeadlineExceeded) {
+			err = status.Error(codes.DeadlineExceeded, "Package aggregation timed out. Narrow the score or tag filters and retry.")
+		} else if contextErr != nil {
+			err = status.FromContextError(contextErr).Err()
+		}
+	}()
+
 	var after *model.Finding
 	for {
 		if err := ctx.Err(); err != nil {
@@ -24,9 +43,15 @@ func (f *FindingService) scanPackageFindings(ctx context.Context, r *finding.Lis
 			return err
 		}
 		for _, row := range batch {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if err := visit(row); err != nil {
 				return err
 			}
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		if len(batch) < packageBatchSize {
 			return nil
@@ -113,5 +138,8 @@ func (f *FindingService) packageFindingIDs(ctx context.Context, r *finding.ListF
 		total++
 		return nil
 	})
-	return ids, total, err
+	if err != nil {
+		return nil, 0, err
+	}
+	return ids, total, nil
 }
