@@ -52,6 +52,19 @@ func Classify(source, resource, data string) Asset {
 	return a
 }
 
+func ClassifyFinding(source, sourceID, resource, data string) Asset {
+	a := Classify(source, resource, data)
+	if source == "google:cloudsploit" && a.Type != "Unknown" && a.Key == "" {
+		if sourceID == "" {
+			return Asset{Type: "Unknown", Name: "Unknown"}
+		}
+		key, _ := json.Marshal([]string{"finding", source, sourceID})
+		sum := sha256.Sum256(key)
+		a.Key = base64.RawURLEncoding.EncodeToString(sum[:])
+	}
+	return a
+}
+
 func classify(source, resource, data string) Asset {
 	if awsSource(source) {
 		return classifyAWS(source, data)
