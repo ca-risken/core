@@ -6,6 +6,8 @@ import (
 	"strings"
 )
 
+var googleRelativeName = regexp.MustCompile(`^(projects/[^/[:space:]]+(/[^/[:space:]]+)*|b/[^/[:space:]]+)$`)
+
 var googleFullName = regexp.MustCompile(`^//[a-z0-9.-]+\.googleapis\.com/[^[:space:]]+$`)
 
 func classifyGoogle(source, data string) Asset {
@@ -25,6 +27,9 @@ func classifyGoogle(source, data string) Asset {
 	}
 	a := googleResource(full)
 	if source == "google:cloudsploit" {
+		if a.Type == "Unknown" && validGoogleRelativeName(full) {
+			a = Asset{Type: "Resource", Key: full, Name: full}
+		}
 		return cloudSploitCategory(a, record.Category)
 	}
 	return a
@@ -56,4 +61,23 @@ func cloudSploitCategory(a Asset, category string) Asset {
 	}
 	a.Type = category
 	return a
+}
+
+func validGoogleRelativeName(resource string) bool {
+	if !googleRelativeName.MatchString(resource) {
+		return false
+	}
+	parts := strings.Split(resource, "/")
+	for _, part := range parts {
+		if part == "undefined" || part == "Unknown" {
+			return false
+		}
+	}
+	if len(parts) == 2 {
+		return true
+	}
+	if parts[2] == "global" {
+		return len(parts) >= 5 && len(parts)%2 == 1
+	}
+	return len(parts)%2 == 0
 }
