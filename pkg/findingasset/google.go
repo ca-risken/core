@@ -30,6 +30,9 @@ func classifyGoogle(source, data string) Asset {
 		if a.Type == "Unknown" && validGoogleRelativeName(full) {
 			a = Asset{Type: "Resource", Key: full, Name: full}
 		}
+		if a.Type == "Unknown" {
+			a.Type = "Resource"
+		}
 		return cloudSploitCategory(a, record.Category)
 	}
 	return a
