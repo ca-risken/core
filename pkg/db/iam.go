@@ -161,13 +161,12 @@ UPDATE user
   SET 
     name = ?,
     user_idp_key = ?,
-    activated = ?,
-    is_admin = ?
+    activated = ?
   WHERE user_id = ?
 `
 
 func (c *Client) PutUser(ctx context.Context, u *model.User) (*model.User, error) {
-	if err := c.Master.WithContext(ctx).Exec(updateUser, u.Name, convertZeroValueToNull(u.UserIdpKey), fmt.Sprintf("%t", u.Activated), u.IsAdmin, u.UserID).Error; err != nil {
+	if err := c.Master.WithContext(ctx).Exec(updateUser, u.Name, convertZeroValueToNull(u.UserIdpKey), fmt.Sprintf("%t", u.Activated), u.UserID).Error; err != nil {
 		return nil, err
 	}
 	return c.GetUserBySub(ctx, u.Sub)
@@ -335,7 +334,8 @@ from
   user u
   inner join user_role ur using(user_id)
   inner join role_policy rp using(role_id)
-  inner join policy p using(policy_id) 
+  inner join policy p using(policy_id)
+  inner join project parent on parent.project_id = p.project_id
 where
   u.activated = 'true'
   and u.user_id = ?
@@ -343,7 +343,7 @@ where
 
 func (c *Client) GetUserPolicy(ctx context.Context, userID uint32) (*[]model.Policy, error) {
 	var data []model.Policy
-	if err := c.Slave.WithContext(ctx).Raw(selectGetUserPolicy, userID).Scan(&data).Error; err != nil {
+	if err := c.Master.WithContext(ctx).Raw(selectGetUserPolicy, userID).Scan(&data).Error; err != nil {
 		return nil, err
 	}
 	return &data, nil
@@ -356,7 +356,8 @@ from
   access_token at
   inner join access_token_role ur using(access_token_id)
   inner join role_policy rp using(role_id)
-  inner join policy p using(policy_id) 
+  inner join policy p using(policy_id)
+  inner join project parent on parent.project_id = p.project_id
 where
   at.expired_at >= NOW()
   and at.access_token_id = ?
@@ -364,7 +365,7 @@ where
 
 func (c *Client) GetTokenPolicy(ctx context.Context, accessTokenID uint32) (*[]model.Policy, error) {
 	var data []model.Policy
-	if err := c.Slave.WithContext(ctx).Raw(selectGetTokenPolicy, accessTokenID).Scan(&data).Error; err != nil {
+	if err := c.Master.WithContext(ctx).Raw(selectGetTokenPolicy, accessTokenID).Scan(&data).Error; err != nil {
 		return nil, err
 	}
 	return &data, nil
@@ -520,7 +521,7 @@ func (c *Client) GetAccessTokenByID(ctx context.Context, projectID, accessTokenI
 	return &data, nil
 }
 
-const selectGetActiveAccessTokenHash = `select * from access_token where project_id=? and access_token_id=? and token_hash=? and expired_at >= NOW()`
+const selectGetActiveAccessTokenHash = `select * from access_token where project_id=? and access_token_id=? and token_hash=? and expired_at >= NOW() and exists (select 1 from project p where p.project_id = access_token.project_id)`
 
 func (c *Client) GetActiveAccessTokenHash(ctx context.Context, projectID, accessTokenID uint32, tokenHash string) (*model.AccessToken, error) {
 	var data model.AccessToken
@@ -662,7 +663,7 @@ where
 
 func (c *Client) ExistsAccessTokenMaintainer(ctx context.Context, projectID, accessTokenID uint32) (bool, error) {
 	var data model.User
-	if err := c.Slave.WithContext(ctx).Raw(selectExistsAccessTokenMaintainer, projectID, accessTokenID).First(&data).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := c.Master.WithContext(ctx).Raw(selectExistsAccessTokenMaintainer, projectID, accessTokenID).First(&data).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
 	} else if err != nil {
 		return false, err

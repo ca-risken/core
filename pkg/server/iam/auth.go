@@ -6,9 +6,10 @@ import (
 	"regexp"
 
 	"github.com/ca-risken/core/pkg/model"
+	"github.com/ca-risken/core/pkg/policy"
 	"github.com/ca-risken/core/proto/iam"
-	"github.com/ca-risken/core/proto/organization"
 	"github.com/ca-risken/core/proto/org_iam"
+	"github.com/ca-risken/core/proto/organization"
 	"gorm.io/gorm"
 )
 
@@ -92,7 +93,7 @@ func (i *IAMService) IsAuthorizedToken(ctx context.Context, req *iam.IsAuthorize
 
 func isAuthorizedByPolicy(projectID uint32, action, resource string, policies *[]model.Policy) (bool, error) {
 	for _, p := range *policies {
-		actionPtn, err := regexp.Compile(p.ActionPtn)
+		actionPtn, err := policy.CompileAction(p.ActionPtn)
 		if err != nil {
 			return false, err
 		}

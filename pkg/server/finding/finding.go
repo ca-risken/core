@@ -504,7 +504,7 @@ func (f *FindingService) getFindingDataForUpsert(ctx context.Context, req *findi
 		Data:           req.Data,
 	}
 
-	asset := findingasset.Classify(req.DataSource, req.ResourceName, req.Data)
+	asset := findingasset.ClassifyFinding(req.DataSource, req.DataSourceId, req.ResourceName, req.Data)
 	findingModel.AssetType, findingModel.AssetKey, findingModel.AssetName = asset.Type, asset.Key, asset.Name
 
 	// Auto-Triage

@@ -47,13 +47,13 @@ func (c *Client) ListOrganization(ctx context.Context, organizationID uint32, na
 		params = append(params, userID)
 	}
 	if projectID != 0 {
-		query += " and exists (select 1 from organization_project op where op.organization_id = o.organization_id and op.project_id = ?)"
+		query += " and exists (select 1 from organization_project op inner join project p on p.project_id = op.project_id where op.organization_id = o.organization_id and op.project_id = ?)"
 		params = append(params, projectID)
 	}
 
 	query += " order by o.organization_id"
 	var organizations []*model.Organization
-	if err := c.Slave.WithContext(ctx).Raw(query, params...).Scan(&organizations).Error; err != nil {
+	if err := c.Master.WithContext(ctx).Raw(query, params...).Scan(&organizations).Error; err != nil {
 		return nil, err
 	}
 	return organizations, nil
@@ -98,10 +98,24 @@ const (
 	deleteOrgAlertCondNotificationByOrganization = `delete from organization_alert_cond_notification where organization_id = ?`
 )
 
+var deleteOrganizationIAM = []string{
+	`delete oatr from organization_access_token_role oatr inner join organization_access_token oat using(access_token_id) where oat.organization_id = ?`,
+	`delete from organization_access_token where organization_id = ?`,
+	`delete uor from user_organization_role uor inner join organization_role r using(role_id) where r.organization_id = ?`,
+	`delete orp from organization_role_policy orp inner join organization_role r using(role_id) where r.organization_id = ?`,
+	`delete from organization_project where organization_id = ?`,
+	`delete from organization_invitation where organization_id = ?`,
+}
+
 func (c *Client) DeleteOrganization(ctx context.Context, organizationID uint32) error {
 	return c.Master.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec(deleteOrgAlertCondNotificationByOrganization, organizationID).Error; err != nil {
 			return err
+		}
+		for _, query := range deleteOrganizationIAM {
+			if err := tx.Exec(query, organizationID).Error; err != nil {
+				return err
+			}
 		}
 		return tx.Exec(deleteOrganization, organizationID).Error
 	})
@@ -122,7 +136,9 @@ const (
 	selectGetOrganizationProject = `
 		select *
 		from organization_project
-		where organization_id = ? 
+ where exists (select 1 from organization o where o.organization_id = organization_project.organization_id)
+ and exists (select 1 from project p where p.project_id = organization_project.project_id)
+ and organization_id = ?
 		  and project_id = ?
 	`
 	insertOrgAlertCondNotificationByOrganizationProject = `

@@ -405,12 +405,13 @@ func scanSQLWords(sql string) ([]sqlWord, error) {
 	for i := 0; i < len(sql); i++ {
 		ch := sql[i]
 		if quote != 0 {
+			if ch == '\\' && quote != '`' && i+1 < len(sql) {
+				i++
+				continue
+			}
 			if ch == quote {
 				if quote != '`' && i+1 < len(sql) && sql[i+1] == ch {
 					i++
-					continue
-				}
-				if i > 0 && sql[i-1] == '\\' {
 					continue
 				}
 				quote = 0
@@ -421,6 +422,18 @@ func scanSQLWords(sql string) ([]sqlWord, error) {
 		switch ch {
 		case '\'', '"', '`':
 			quote = ch
+		case '#':
+			return nil, fmt.Errorf("sql must not contain comments")
+		case '/':
+			if i+1 < len(sql) && sql[i+1] == '*' {
+				return nil, fmt.Errorf("sql must not contain comments")
+			}
+		case '-':
+			if i+1 < len(sql) && sql[i+1] == '-' {
+				if i+2 == len(sql) || sql[i+2] <= ' ' || sql[i+2] == '\x7f' {
+					return nil, fmt.Errorf("sql must not contain comments")
+				}
+			}
 		case '(':
 			depth++
 		case ')':

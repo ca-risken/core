@@ -1584,7 +1584,7 @@ func TestListNotification(t *testing.T) {
 		{
 			name:         "OK",
 			input:        &alert.ListNotificationRequest{ProjectId: 1001, Type: "type"},
-			want:         &alert.ListNotificationResponse{Notification: []*alert.Notification{{NotificationId: 1001, CreatedAt: now.Unix(), UpdatedAt: now.Unix()}, {NotificationId: 1002, CreatedAt: now.Unix(), UpdatedAt: now.Unix()}}},
+			want:         &alert.ListNotificationResponse{Notification: []*alert.Notification{{NotificationId: 1001, NotifySetting: `{}`, CreatedAt: now.Unix(), UpdatedAt: now.Unix()}, {NotificationId: 1002, NotifySetting: `{}`, CreatedAt: now.Unix(), UpdatedAt: now.Unix()}}},
 			mockResponce: &[]model.Notification{{NotificationID: 1001, CreatedAt: now, UpdatedAt: now}, {NotificationID: 1002, CreatedAt: now, UpdatedAt: now}},
 		},
 		{
@@ -1653,7 +1653,7 @@ func TestGetNotification(t *testing.T) {
 		{
 			name:         "OK",
 			input:        &alert.GetNotificationRequest{ProjectId: 1001, NotificationId: 1001},
-			want:         &alert.GetNotificationResponse{Notification: &alert.Notification{NotificationId: 1001, CreatedAt: now.Unix(), UpdatedAt: now.Unix()}},
+			want:         &alert.GetNotificationResponse{Notification: &alert.Notification{NotificationId: 1001, NotifySetting: `{}`, CreatedAt: now.Unix(), UpdatedAt: now.Unix()}},
 			mockResponce: &model.Notification{NotificationID: 1001, CreatedAt: now, UpdatedAt: now},
 		},
 		{
@@ -1787,7 +1787,7 @@ func TestConvertNotification(t *testing.T) {
 		{
 			name:  "OK convert unix time",
 			input: &model.Notification{NotificationID: 1001, CreatedAt: now, UpdatedAt: now},
-			want:  &alert.Notification{NotificationId: 1001, CreatedAt: now.Unix(), UpdatedAt: now.Unix()},
+			want:  &alert.Notification{NotificationId: 1001, NotifySetting: `{}`, CreatedAt: now.Unix(), UpdatedAt: now.Unix()},
 		},
 		{
 			name:  "OK empty",

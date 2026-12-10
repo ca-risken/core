@@ -68,20 +68,24 @@ func TestMaskNotifySetting(t *testing.T) {
 			name:             "Slack with WebhookURL",
 			notificationType: "slack",
 			notifySetting:    `{"webhook_url":"https://example.com/hook","channel_id":""}`,
-			want:             `{"webhook_url":"https://exam************","channel_id":"","data":{},"locale":""}`,
+			want:             `{"webhook_url":"********","channel_id":"","data":{},"locale":""}`,
 		},
 		{
 			name:             "Slack without WebhookURL",
 			notificationType: "slack",
 			notifySetting:    `{"channel_id":"ch1"}`,
-			want:             `{"channel_id":"ch1"}`,
+			want:             `{"webhook_url":"","channel_id":"ch1","data":{},"locale":""}`,
 		},
 		{
-			name:             "Unknown type returns as-is",
+			name:             "Unknown type hides settings",
 			notificationType: "email",
 			notifySetting:    `{"to":"user@example.com"}`,
-			want:             `{"to":"user@example.com"}`,
+			want:             `{}`,
 		},
+		{name: "long URL does not reveal webhook token prefix", notificationType: "slack", notifySetting: `{"webhook_url":"https://hooks.slack.com/services/T123/B456/secret?padding=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`, want: `{"webhook_url":"********","channel_id":"","data":{},"locale":""}`},
+		{name: "URL credentials are fully hidden", notificationType: "slack", notifySetting: `{"webhook_url":"https://secret:password@example.com/hook"}`, want: `{"webhook_url":"********","channel_id":"","data":{},"locale":""}`},
+		{name: "unknown type cannot reveal legacy Slack credential", notificationType: "email", notifySetting: `{"webhook_url":"https://hooks.slack.com/services/secret"}`, want: "{}"},
+		{name: "unknown fields never bypass masking", notificationType: "slack", notifySetting: `{"channel_id":"ch1","token":"secret"}`, want: `{"webhook_url":"","channel_id":"ch1","data":{},"locale":""}`},
 		{
 			name:             "Slack invalid JSON",
 			notificationType: "slack",
@@ -186,48 +190,6 @@ func TestValidateExistingNotifySetting(t *testing.T) {
 			err := ValidateExistingNotifySetting(c.input)
 			if (err != nil) != c.wantErr {
 				t.Fatalf("ValidateExistingNotifySetting() error = %v, wantErr %v", err, c.wantErr)
-			}
-		})
-	}
-}
-
-func TestMaskRight(t *testing.T) {
-	cases := []struct {
-		name  string
-		input string
-		num   int
-		want  string
-	}{
-		{
-			name:  "Mask half",
-			input: "abcdefgh",
-			num:   4,
-			want:  "abcd****",
-		},
-		{
-			name:  "Mask all",
-			input: "abcd",
-			num:   0,
-			want:  "****",
-		},
-		{
-			name:  "Mask none",
-			input: "abcd",
-			num:   4,
-			want:  "abcd",
-		},
-		{
-			name:  "Empty string",
-			input: "",
-			num:   0,
-			want:  "",
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := maskRight(c.input, c.num)
-			if got != c.want {
-				t.Fatalf("maskRight() = %v, want %v", got, c.want)
 			}
 		})
 	}
