@@ -91,7 +91,7 @@ func TestAWSAssetTypes(t *testing.T) {
 		name    string
 		invalid bool
 	}{
-		{"EC2Instance", false}, {"IAMUser", false}, {"IAMRole", false}, {"S3Bucket", false},
+		{"google.storage.Bucket", false}, {"google.cloud.sql.DatabaseInstance", false}, {"google." + strings.Repeat("a", 249), true}, {"EC2Instance", false}, {"IAMUser", false}, {"IAMRole", false}, {"S3Bucket", false},
 		{"EC2SecurityGroup", false}, {"LambdaFunction", false}, {"RDSInstance", false},
 		{"EKSCluster", false}, {"KMSKey", false}, {"SNSTopic", false}, {"SQSQueue", false},
 		{"SecretsManagerSecret", false}, {"aws:portscan", true}, {"IAM", false}, {"CloudTrail", false}, {"Storage", false}, {"bad/type", true}, {"too long " + strings.Repeat("a", 64), true},

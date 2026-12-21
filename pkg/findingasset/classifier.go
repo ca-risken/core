@@ -113,18 +113,13 @@ func classify(source, resource, data string) Asset {
 		}
 	}
 	if full != "" {
-		typ := "Resource"
-		if r.Asset.Type == "google.compute.Instance" {
-			typ = "VM"
+		typ := strings.TrimSpace(r.Asset.Type)
+		if typ == "" {
+			typ = "Resource"
 		}
 		name := r.Asset.DisplayName
 		if name == "" {
 			name = full
-		}
-		if typ == "Resource" {
-			if inferred := googleResource(full); inferred.Type != "Unknown" {
-				return inferred
-			}
 		}
 		return Asset{typ, full, name}
 	}
