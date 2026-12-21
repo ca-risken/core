@@ -114,7 +114,7 @@ func classify(source, resource, data string) Asset {
 	}
 	if full != "" {
 		typ := strings.TrimSpace(r.Asset.Type)
-		if typ == "" {
+		if valid, _ := regexp.MatchString(`^([A-Za-z][A-Za-z0-9 ._-]{0,31}|google\.[A-Za-z0-9_.]{1,248})$`, typ); !valid || typ == "Unknown" {
 			typ = "Resource"
 		}
 		name := r.Asset.DisplayName
