@@ -23,6 +23,7 @@ phases:
       - AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query 'Account' --output text)
       - REGISTRY=${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com
       - sh codebuild/multi-arch/install-go.sh
+      - export PATH="/usr/local/go/bin:$PATH"
       - go version
 
       - echo Logging in to Amazon ECR...

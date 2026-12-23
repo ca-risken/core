@@ -1,15 +1,19 @@
 #!/bin/sh
+set -eu
+
 INSTALL_GO_VERSION=1.27.5
-if [[ "${ARCH}" = "" ]]; then
-  echo "environment value ARCH is not set"
-  exit 1
-fi
+case "${ARCH:-}" in
+  amd64|arm64) ;;
+  *)
+    echo "ARCH must be amd64 or arm64" >&2
+    exit 1
+    ;;
+esac
 
-
-if [[ "${ARCH}" = "arm64" ]]; then
-  curl -OL "https://go.dev/dl/go${INSTALL_GO_VERSION}.linux-arm64.tar.gz"
-  rm -rf /usr/local/go && tar -C /usr/local -xzf "go${INSTALL_GO_VERSION}.linux-arm64.tar.gz"
-else
-  goenv install ${INSTALL_GO_VERSION}
-  goenv global ${INSTALL_GO_VERSION}
-fi
+archive=$(mktemp)
+trap 'rm -f "$archive"' EXIT HUP INT TERM
+curl -fSL --retry 3 "https://go.dev/dl/go${INSTALL_GO_VERSION}.linux-${ARCH}.tar.gz" -o "$archive"
+tar -tzf "$archive" >/dev/null
+rm -rf /usr/local/go
+tar -C /usr/local -xzf "$archive"
+/usr/local/go/bin/go version
