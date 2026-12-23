@@ -40,6 +40,8 @@ type report struct {
 	} `json:"finding"`
 }
 
+var sccAssetType = regexp.MustCompile(`^google\.[A-Za-z0-9_.]{1,248}$`)
+
 var digest = regexp.MustCompile(`^(.+)@sha256:[a-fA-F0-9]{64}$`)
 
 // Unknown keys are resolved from finding_id on read, avoiding a second insert write.
@@ -121,12 +123,16 @@ func classify(source, resource, data string) Asset {
 		if name == "" {
 			name = full
 		}
+		asset := Asset{typ, full, name}
 		if typ == "Resource" {
 			if inferred := googleResource(full); inferred.Type != "Unknown" {
-				return inferred
+				asset = inferred
+			}
+			if rawType := strings.TrimSpace(r.Asset.Type); asset.Type == "Resource" && sccAssetType.MatchString(rawType) {
+				asset.Type = rawType
 			}
 		}
-		return Asset{typ, full, name}
+		return asset
 	}
 	return Asset{Type: "Unknown", Name: "Unknown"}
 }
