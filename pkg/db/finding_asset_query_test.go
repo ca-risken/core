@@ -36,6 +36,7 @@ func TestListFindingAssetsCountScope(t *testing.T) {
 			if c.view {
 				mock.ExpectQuery(pattern).WillReturnRows(sqlmock.NewRows([]string{"total", "finding_count"}).AddRow(1, 4))
 				mock.ExpectQuery(`(?s)^SELECT project_id, asset_type, asset_key, MIN\(asset_name\).*FROM \(` + selection + `finding\.finding_id,.*finding\.asset_name.*ORDER BY max_score desc, project_id ASC, asset_type ASC, asset_key ASC LIMIT 20 OFFSET 0`).WillReturnRows(sqlmock.NewRows([]string{"project_id", "asset_type", "asset_key", "asset_name", "max_score", "finding_count", "updated_at", "data_sources_json"}).AddRow(1001, "VM", "key", "asset", 0.9, 4, 123, `["google:scc"]`))
+				mock.ExpectQuery("SELECT page.asset_index, risk_tag.tag").WillReturnRows(sqlmock.NewRows([]string{"asset_index", "tag"}))
 			} else {
 				mock.ExpectQuery(pattern).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(4))
 			}

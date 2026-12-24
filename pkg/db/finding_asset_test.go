@@ -55,6 +55,7 @@ func TestListFindingAssets(t *testing.T) {
 			m.ExpectQuery("SELECT COUNT.*SELECT finding").WillReturnRows(countRows)
 			if c.view {
 				m.ExpectQuery("SELECT project_id.*GROUP BY.*ORDER BY max_score").WillReturnRows(sqlmock.NewRows([]string{"project_id", "asset_type", "asset_key", "asset_name", "max_score", "finding_count", "updated_at", "data_sources_json"}).AddRow(1, "VM", "vm", "vm", 0.9, 2, 100, `["google:scc"]`))
+				m.ExpectQuery("SELECT page.asset_index, risk_tag.tag").WillReturnRows(sqlmock.NewRows([]string{"asset_index", "tag"}))
 			}
 			a, n, totalFindings, err := client.ListFindingAssets(context.Background(), &finding.ListFindingRequest{ProjectId: 1, ToScore: 1, AssetView: c.view, Limit: 20}, c.org)
 			if err != nil || n != 1 {
@@ -64,7 +65,7 @@ func TestListFindingAssets(t *testing.T) {
 				t.Fatal(a)
 			}
 			if c.view && len(a[0].RiskInformation) != 0 {
-				t.Fatal("risk information must not be aggregated")
+				t.Fatal("untagged assets must not expose risk markers")
 			}
 			if err = m.ExpectationsWereMet(); err != nil {
 				t.Fatal(err)

@@ -484,9 +484,28 @@ func (c *Client) UpsertFinding(ctx context.Context, data *model.Finding) (*model
 }
 
 func (c *Client) upsertFinding(ctx context.Context, data *model.Finding) (*model.Finding, error) {
-	if err := c.Master.WithContext(ctx).Exec(insertUpsertFinding,
-		data.FindingID, data.Description, convertZeroValueToNull(data.Provider), convertZeroValueToNull(data.ProviderTarget), data.DataSource, data.DataSourceID, data.ResourceName,
-		data.ProjectID, data.OriginalScore, data.Score, data.Data, data.AssetType, data.AssetKey, data.AssetName).Error; err != nil {
+	scope, scopeArgs := findingRiskTagScope([]*model.Finding{data})
+	write := func(tx *gorm.DB) error {
+		if err := tx.Exec(insertUpsertFinding,
+			data.FindingID, data.Description, convertZeroValueToNull(data.Provider), convertZeroValueToNull(data.ProviderTarget), data.DataSource, data.DataSourceID, data.ResourceName,
+			data.ProjectID, data.OriginalScore, data.Score, data.Data, data.AssetType, data.AssetKey, data.AssetName).Error; err != nil {
+			return err
+		}
+		if scope != "" {
+			if err := syncFindingRiskTags(tx, scope, scopeArgs); err != nil {
+				return err
+			}
+		}
+		return syncFindingEnvironmentTags(tx, []*model.Finding{data})
+	}
+	tx := c.Master.WithContext(ctx)
+	var err error
+	if scope == "" && data.AssetType == "" {
+		err = write(tx)
+	} else {
+		err = tx.Transaction(write)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return c.GetFindingByDataSource(ctx, data.ProjectID, data.DataSource, data.DataSourceID)
@@ -704,7 +723,29 @@ func (c *Client) bulkUpsertFinding(ctx context.Context, data []*model.Finding) e
 		return nil
 	}
 	sql, params := generateBulkUpsertFindingSQL(data)
-	return c.Master.WithContext(ctx).Exec(sql, params...).Error
+	scope, scopeArgs := findingRiskTagScope(data)
+	tx := c.Master.WithContext(ctx)
+	hasAssets := false
+	for _, f := range data {
+		if f.AssetType != "" {
+			hasAssets = true
+			break
+		}
+	}
+	if scope == "" && !hasAssets {
+		return tx.Exec(sql, params...).Error
+	}
+	return tx.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(sql, params...).Error; err != nil {
+			return err
+		}
+		if scope != "" {
+			if err := syncFindingRiskTags(tx, scope, scopeArgs); err != nil {
+				return err
+			}
+		}
+		return syncFindingEnvironmentTags(tx, data)
+	})
 }
 
 func generateBulkUpsertFindingSQL(data []*model.Finding) (string, []interface{}) {
