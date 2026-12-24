@@ -1,4 +1,4 @@
-package findingrisk
+package findingtag
 
 import (
 	"encoding/json"

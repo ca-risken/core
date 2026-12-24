@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/ca-risken/core/pkg/findingrisk"
+	"github.com/ca-risken/core/pkg/findingtag"
 	"github.com/ca-risken/core/pkg/model"
 	"gorm.io/gorm"
 )
@@ -17,7 +17,7 @@ func needsFindingTagSync(data []*model.Finding) bool {
 		if f.AssetType != "" {
 			return true
 		}
-		if _, managed := findingrisk.Extract(f.DataSource, f.Data); managed {
+		if _, managed := findingtag.Extract(f.DataSource, f.Data); managed {
 			return true
 		}
 	}
@@ -47,7 +47,7 @@ func (c *Client) syncFindingManagedTags(ctx context.Context, tx *gorm.DB, data [
 		if last[key{f.ProjectID, f.DataSource, f.DataSourceID}] != i {
 			continue
 		}
-		tags, riskManaged := findingrisk.Extract(f.DataSource, f.Data)
+		tags, riskManaged := findingtag.Extract(f.DataSource, f.Data)
 		if !riskManaged && f.AssetType == "" {
 			continue
 		}
@@ -56,7 +56,7 @@ func (c *Client) syncFindingManagedTags(ctx context.Context, tx *gorm.DB, data [
 			e.managed["kev"], e.managed["public-poc"], e.managed["automatable"] = true, true, true
 			e.wanted["kev"], e.wanted["public-poc"], e.wanted["automatable"] = tags.KEV, tags.PublicPOC, tags.Automatable
 		}
-		if f.AssetType != "" && findingrisk.Environment(f.ResourceName, "") == "" {
+		if f.AssetType != "" && findingtag.Environment(f.ResourceName, "") == "" {
 			projectIDs[f.ProjectID] = true
 		}
 		entries = append(entries, e)
@@ -90,7 +90,7 @@ func (c *Client) syncFindingManagedTags(ctx context.Context, tx *gorm.DB, data [
 			for _, tag := range managedFindingTags[3:] {
 				e.managed[tag] = true
 			}
-			if env := findingrisk.Environment(f.ResourceName, projects[f.ProjectID]); env != "" {
+			if env := findingtag.Environment(f.ResourceName, projects[f.ProjectID]); env != "" {
 				e.wanted["environment:"+env] = true
 			}
 		}

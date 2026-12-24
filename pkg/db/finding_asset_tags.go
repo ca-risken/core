@@ -7,7 +7,7 @@ import (
 	"github.com/ca-risken/core/proto/finding"
 )
 
-func (c *Client) loadAssetRiskTags(ctx context.Context, req *finding.ListFindingRequest, orgID uint32, assets []*finding.FindingAsset) error {
+func (c *Client) loadAssetTags(ctx context.Context, req *finding.ListFindingRequest, orgID uint32, assets []*finding.FindingAsset) error {
 	if len(assets) == 0 {
 		return nil
 	}
