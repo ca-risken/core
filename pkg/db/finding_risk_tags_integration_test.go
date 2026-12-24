@@ -30,7 +30,7 @@ func TestFindingRiskTagsMySQL(t *testing.T) {
 		`CREATE TABLE project(project_id INT UNSIGNED PRIMARY KEY,name VARCHAR(255))`,
 		`INSERT INTO project VALUES(1,'neutral'),(2,'neutral'),(3,'neutral')`,
 		`CREATE TABLE finding (finding_id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, description TEXT, provider VARCHAR(32),provider_target VARCHAR(255),data_source VARCHAR(64),data_source_id VARCHAR(255),resource_name VARCHAR(255),project_id INT UNSIGNED, original_score FLOAT,score FLOAT,data JSON,asset_type VARCHAR(255),asset_key VARCHAR(43),asset_name VARCHAR(255),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY source_key(project_id,data_source,data_source_id),INDEX asset_key(project_id,asset_type,asset_key))`,
-		`CREATE TABLE finding_tag(finding_tag_id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,finding_id BIGINT UNSIGNED,project_id INT UNSIGNED,tag VARCHAR(64), UNIQUE KEY tag_key(finding_id,tag),INDEX tag_search(project_id,tag))`,
+		`CREATE TABLE finding_tag(finding_tag_id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,finding_id BIGINT UNSIGNED,project_id INT UNSIGNED,tag VARCHAR(64),updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY tag_key(finding_id,tag),INDEX tag_search(project_id,tag))`,
 		`CREATE TABLE pend_finding(finding_id BIGINT UNSIGNED PRIMARY KEY,project_id INT UNSIGNED,expired_at DATETIME)`,
 		`CREATE TABLE organization_project(organization_id INT UNSIGNED,project_id INT UNSIGNED)`,
 		`INSERT INTO organization_project VALUES(7,1),(7,2)`,

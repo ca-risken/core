@@ -484,23 +484,21 @@ func (c *Client) UpsertFinding(ctx context.Context, data *model.Finding) (*model
 }
 
 func (c *Client) upsertFinding(ctx context.Context, data *model.Finding) (*model.Finding, error) {
-	scope, scopeArgs := findingRiskTagScope([]*model.Finding{data})
+	syncTags := needsFindingTagSync([]*model.Finding{data})
 	write := func(tx *gorm.DB) error {
 		if err := tx.Exec(insertUpsertFinding,
 			data.FindingID, data.Description, convertZeroValueToNull(data.Provider), convertZeroValueToNull(data.ProviderTarget), data.DataSource, data.DataSourceID, data.ResourceName,
 			data.ProjectID, data.OriginalScore, data.Score, data.Data, data.AssetType, data.AssetKey, data.AssetName).Error; err != nil {
 			return err
 		}
-		if scope != "" {
-			if err := syncFindingRiskTags(tx, scope, scopeArgs); err != nil {
-				return err
-			}
+		if syncTags {
+			return c.syncFindingManagedTags(ctx, tx, []*model.Finding{data})
 		}
-		return syncFindingEnvironmentTags(tx, []*model.Finding{data})
+		return nil
 	}
 	tx := c.Master.WithContext(ctx)
 	var err error
-	if scope == "" && data.AssetType == "" {
+	if !syncTags {
 		err = write(tx)
 	} else {
 		err = tx.Transaction(write)
@@ -677,7 +675,17 @@ func (c *Client) GetFindingTagByKey(ctx context.Context, projectID uint32, findi
 const deleteUntagFinding = `delete from finding_tag where project_id = ? and finding_tag_id = ?`
 
 func (c *Client) UntagFinding(ctx context.Context, projectID uint32, findingTagID uint64) error {
-	return c.Master.WithContext(ctx).Exec(deleteUntagFinding, projectID, findingTagID).Error
+	return c.bulkUntagFinding(ctx, projectID, []uint64{findingTagID})
+}
+
+func (c *Client) bulkUntagFinding(ctx context.Context, projectID uint32, ids []uint64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	if len(ids) == 1 {
+		return c.Master.WithContext(ctx).Exec(deleteUntagFinding, projectID, ids[0]).Error
+	}
+	return c.Master.WithContext(ctx).Exec("delete from finding_tag where project_id = ? and finding_tag_id IN (?)", projectID, ids).Error
 }
 
 func (c *Client) ClearScoreFinding(ctx context.Context, req *finding.ClearScoreRequest) error {
@@ -723,28 +731,16 @@ func (c *Client) bulkUpsertFinding(ctx context.Context, data []*model.Finding) e
 		return nil
 	}
 	sql, params := generateBulkUpsertFindingSQL(data)
-	scope, scopeArgs := findingRiskTagScope(data)
+	syncTags := needsFindingTagSync(data)
 	tx := c.Master.WithContext(ctx)
-	hasAssets := false
-	for _, f := range data {
-		if f.AssetType != "" {
-			hasAssets = true
-			break
-		}
-	}
-	if scope == "" && !hasAssets {
+	if !syncTags {
 		return tx.Exec(sql, params...).Error
 	}
 	return tx.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec(sql, params...).Error; err != nil {
 			return err
 		}
-		if scope != "" {
-			if err := syncFindingRiskTags(tx, scope, scopeArgs); err != nil {
-				return err
-			}
-		}
-		return syncFindingEnvironmentTags(tx, data)
+		return c.syncFindingManagedTags(ctx, tx, data)
 	})
 }
 
