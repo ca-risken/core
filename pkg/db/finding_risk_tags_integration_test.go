@@ -142,6 +142,21 @@ func TestFindingRiskTagsMySQL(t *testing.T) {
 			})
 		}
 	})
+	t.Run("inactive SCC update removes risk tags", func(t *testing.T) {
+		cases := []struct{ name, state string }{{"numeric", "2"}, {"string", `"INACTIVE"`}}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				f := mk("google:scc", "inactive-"+tc.name, 1, "inactive", .9, both)
+				stored, err := c.upsertFinding(ctx, f)
+				require.NoError(t, err)
+				require.Equal(t, []string{"kev", "public-poc"}, tags(stored.FindingID))
+				f.Data = `{"finding":{"state":` + tc.state + `},"risken_triage":{"source":{"exploitation":{"has_kev":true,"public_poc":true}}}}`
+				_, err = c.upsertFinding(ctx, f)
+				require.NoError(t, err)
+				require.Empty(t, tags(stored.FindingID))
+			})
+		}
+	})
 	t.Run("scoped page tag presence", func(t *testing.T) {
 		require.NoError(t, db.Exec("DELETE FROM finding_tag").Error)
 		require.NoError(t, db.Exec("DELETE FROM finding").Error)

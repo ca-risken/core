@@ -30,6 +30,9 @@ func TestExtract(t *testing.T) {
 		{"automatable null", "google:scc", `{"risken_triage":{"source":{"utility":{"automatable":null}}}}`, Tags{}, true},
 		{"PoC alone does not imply automatable", "google:scc", `{"risken_triage":{"source":{"exploitation":{"public_poc":true}}}}`, Tags{PublicPOC: true}, true},
 		{"all flags", "google:scc", `{"risken_triage":{"source":{"exploitation":{"has_kev":true,"public_poc":true},"utility":{"automatable":"YES"}}}}`, Tags{KEV: true, PublicPOC: true, Automatable: true}, true},
+		{"unsupported triage source is not managed", "aws:cloudsploit", `{"risken_triage":{"source":{"exploitation":{"has_kev":true}}}}`, Tags{}, false},
+		{"SCC inactive numeric clears tags", "google:scc", `{"finding":{"state":2},"risken_triage":{"source":{"exploitation":{"has_kev":true,"public_poc":true},"utility":{"automatable":"YES"}}}}`, Tags{}, true},
+		{"SCC inactive string clears tags", "google:scc", `{"finding":{"state":"INACTIVE","vulnerability":{"cve":{"id":"CVE-2026-1","exploitation_activity":3}}}}`, Tags{}, true},
 		{"invalid data", "google:scc", `{`, Tags{}, false},
 		{"invalid bool", "google:scc", `{"risken_triage":{"source":{"exploitation":{"has_kev":"true"}}}}`, Tags{}, false},
 	}

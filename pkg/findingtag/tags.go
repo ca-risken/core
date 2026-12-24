@@ -22,11 +22,12 @@ type Tags struct {
 
 func Extract(dataSource, data string) (Tags, bool) {
 	managed := dataSource == "google:scc" || dataSource == "code:dependency"
-	if managed && strings.TrimSpace(data) == "" {
-		return Tags{}, true
-	}
-	if !managed && !strings.Contains(data, `"risken_triage"`) {
+	// Only sources with an established triage payload contract own these tags.
+	if !managed {
 		return Tags{}, false
+	}
+	if strings.TrimSpace(data) == "" {
+		return Tags{}, true
 	}
 	var raw struct {
 		Vulnerability struct {
@@ -35,6 +36,7 @@ func Extract(dataSource, data string) (Tags, bool) {
 			} `json:"kev"`
 		} `json:"vulnerability"`
 		Finding struct {
+			State         json.RawMessage `json:"state"`
 			Vulnerability struct {
 				CVE struct {
 					ID       string          `json:"id"`
@@ -57,6 +59,9 @@ func Extract(dataSource, data string) (Tags, bool) {
 	}
 	if json.Unmarshal([]byte(data), &raw) != nil {
 		return Tags{}, false
+	}
+	if dataSource == "google:scc" && (string(raw.Finding.State) == "2" || string(raw.Finding.State) == `"INACTIVE"`) {
+		return Tags{}, true
 	}
 	tags := Tags{}
 	if raw.Triage != nil && raw.Triage.Source != nil && raw.Triage.Source.Exploitation != nil {
