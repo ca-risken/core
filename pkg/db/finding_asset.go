@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/ca-risken/core/pkg/findingremediation"
 	"strconv"
+	"strings"
 
 	"github.com/ca-risken/core/proto/finding"
 )
@@ -81,8 +82,20 @@ func (c *Client) ListFindingAssets(ctx context.Context, req *finding.ListFinding
 		return nil, 0, 0, err
 	}
 	total = counts.Total
+	if req.Sort == "risk_information" {
+		ranked := selection + "finding.finding_id, finding.project_id, finding.asset_type, " + assetKeySQL + " AS asset_key, finding.asset_name, finding.data_source, finding.score, finding.updated_at, CASE WHEN assessment_kev.finding_id IS NOT NULL THEN 3 WHEN assessment_poc.finding_id IS NOT NULL THEN 2 WHEN assessment_public.finding_id IS NOT NULL THEN 1 ELSE 0 END AS assessment_rank, (assessment_public.finding_id IS NOT NULL) AS assessment_public FROM finding"
+		for _, pair := range [][2]string{{"assessment_kev", "kev"}, {"assessment_poc", "public-poc"}, {"assessment_public", "public-facing"}} {
+			ranked += " LEFT JOIN finding_tag " + pair[0] + " ON " + pair[0] + ".finding_id=finding.finding_id AND " + pair[0] + ".project_id=finding.project_id AND " + pair[0] + ".tag='" + pair[1] + "'"
+		}
+		rankCond := strings.ReplaceAll(cond, "join pend_finding pf using(finding_id)", "join pend_finding pf ON pf.finding_id=finding.finding_id AND pf.project_id=finding.project_id")
+		rankCond = strings.ReplaceAll(rankCond, "join finding_tag ft using(finding_id)", "join finding_tag ft ON ft.finding_id=finding.finding_id AND ft.project_id=finding.project_id")
+		ranked += rankCond
+		grouped = "SELECT project_id, asset_type, asset_key, MIN(asset_name) AS asset_name, MAX(score) AS max_score, COUNT(*) AS finding_count, CONCAT('[', GROUP_CONCAT(DISTINCT JSON_QUOTE(data_source) ORDER BY data_source SEPARATOR ','), ']') AS data_sources_json, UNIX_TIMESTAMP(MAX(updated_at)) AS updated_at, MAX(assessment_rank) AS assessment_rank, MAX(assessment_public) AS assessment_public FROM (" + ranked + ") scoped GROUP BY project_id, asset_type, asset_key"
+	}
 	sort := req.Sort
 	switch sort {
+	case "risk_information":
+		sort = "assessment_rank"
 	case "score":
 		sort = "max_score"
 	case "updated_at", "asset_name", "asset_type", "finding_count", "project_id":
@@ -93,7 +106,11 @@ func (c *Client) ListFindingAssets(ctx context.Context, req *finding.ListFinding
 	if req.Direction == "asc" {
 		direction = "asc"
 	}
-	query := grouped + fmt.Sprintf(" ORDER BY %s %s, project_id ASC, asset_type ASC, asset_key ASC LIMIT %d OFFSET %d", sort, direction, req.Limit, req.Offset)
+	order := fmt.Sprintf("%s %s", sort, direction)
+	if req.Sort == "risk_information" {
+		order = fmt.Sprintf("assessment_public %s, %s", direction, order)
+	}
+	query := grouped + fmt.Sprintf(" ORDER BY %s, project_id ASC, asset_type ASC, asset_key ASC LIMIT %d OFFSET %d", order, req.Limit, req.Offset)
 	var rows []struct {
 		ProjectID                      uint32
 		AssetType, AssetKey, AssetName string

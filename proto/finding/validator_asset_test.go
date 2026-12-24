@@ -108,3 +108,19 @@ func TestAWSAssetTypes(t *testing.T) {
 		})
 	}
 }
+
+func TestAssessmentSortValidation(t *testing.T) {
+	cases := []struct {
+		name, sort string
+		invalid    bool
+	}{{"assessment", "risk_information", false}, {"invalid", "assessment_rank", true}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, req := range []interface{ Validate() error }{&ListFindingRequest{ProjectId: 1, AssetView: true, Sort: tc.sort}, &ListFindingForOrgRequest{OrganizationId: 1, AssetView: true, Sort: tc.sort}} {
+				if err := req.Validate(); (err != nil) != tc.invalid {
+					t.Errorf("%T: %v invalid=%v", req, err, tc.invalid)
+				}
+			}
+		})
+	}
+}
