@@ -231,4 +231,75 @@ func TestFindingRiskTagsMySQL(t *testing.T) {
 		require.Len(t, assets, 1)
 		require.Len(t, assets[0].RiskInformation, 3)
 	})
+	t.Run("assessment sort priority and filtered paging", func(t *testing.T) {
+		require.NoError(t, db.Exec("DELETE FROM finding_tag").Error)
+		require.NoError(t, db.Exec("DELETE FROM pend_finding").Error)
+		require.NoError(t, db.Exec("DELETE FROM finding").Error)
+		for _, tc := range []struct {
+			id   string
+			tags []string
+		}{
+			{"a-none", nil}, {"b-public", []string{"public-facing"}},
+			{"c-poc", []string{"public-poc"}}, {"d-poc-public", []string{"public-poc", "public-facing"}},
+			{"e-kev", []string{"kev"}}, {"f-kev-public", []string{"kev", "public-facing"}},
+		} {
+			f, err := c.upsertFinding(ctx, mk("google:scc", tc.id, 1, tc.id, .9, `{}`))
+			require.NoError(t, err)
+			for _, tag := range tc.tags {
+				require.NoError(t, db.Exec("INSERT INTO finding_tag(finding_id,project_id,tag) VALUES(?,1,?)", f.FindingID, tag).Error)
+			}
+		}
+		cases := []struct {
+			name, direction string
+			offset, limit   int32
+			want            []string
+		}{
+			{"descending", "desc", 0, 20, []string{"f-kev-public", "d-poc-public", "b-public", "e-kev", "c-poc", "a-none"}},
+			{"ascending", "asc", 0, 20, []string{"a-none", "c-poc", "e-kev", "b-public", "d-poc-public", "f-kev-public"}},
+			{"next page", "desc", 2, 2, []string{"b-public", "e-kev"}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				rows, total, n, err := c.ListFindingAssets(ctx, &finding.ListFindingRequest{ProjectId: 1, AssetView: true, ToScore: 1, Limit: tc.limit, Offset: tc.offset, Status: finding.FindingStatus_FINDING_ACTIVE, Sort: "risk_information", Direction: tc.direction}, 0)
+				require.NoError(t, err)
+				require.EqualValues(t, 6, total)
+				require.EqualValues(t, 6, n)
+				var keys []string
+				for _, a := range rows {
+					keys = append(keys, a.AssetKey)
+					require.EqualValues(t, 1, a.FindingCount)
+				}
+				require.Equal(t, tc.want, keys)
+			})
+		}
+		t.Run("assessment uses only filtered findings and deduplicates tag matches", func(t *testing.T) {
+			f, err := c.upsertFinding(ctx, mk("google:scc", "e-low-public", 1, "e-kev", .2, `{}`))
+			require.NoError(t, err)
+			require.NoError(t, db.Exec("INSERT INTO finding_tag(finding_id,project_id,tag) VALUES(?,1,'public-facing'),(?,1,'selected')", f.FindingID, f.FindingID).Error)
+			require.NoError(t, db.Exec("INSERT INTO finding_tag(finding_id,project_id,tag) SELECT finding_id,project_id,'selected' FROM finding WHERE data_source_id='e-kev'").Error)
+			for _, tc := range []struct {
+				name  string
+				min   float32
+				tags  []string
+				want  []string
+				count uint64
+			}{
+				{"score removes public evidence", .5, nil, []string{"f-kev-public", "d-poc-public", "b-public", "e-kev", "c-poc", "a-none"}, 6},
+				{"tags do not multiply findings", 0, []string{"kev", "selected"}, []string{"e-kev", "f-kev-public"}, 3},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					rows, _, n, err := c.ListFindingAssets(ctx, &finding.ListFindingRequest{ProjectId: 1, AssetView: true, FromScore: tc.min, ToScore: 1, Tag: tc.tags, Sort: "risk_information", Direction: "desc", Limit: 20, Status: finding.FindingStatus_FINDING_ACTIVE}, 0)
+					require.NoError(t, err)
+					require.Equal(t, tc.count, n)
+					var keys []string
+					for _, a := range rows {
+						keys = append(keys, a.AssetKey)
+					}
+					require.Equal(t, tc.want, keys)
+				})
+			}
+		})
+
+	})
+
 }
